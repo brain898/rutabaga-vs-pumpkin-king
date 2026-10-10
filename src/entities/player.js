@@ -1,5 +1,6 @@
 // 主角（公共文件）：移动、瞄准、武器栏、受伤、无敌帧、死亡。
-// 武器的攻击逻辑在 src/weapons/ 里，主角只负责把输入交给当前武器，并把武器图挂在手上指向鼠标。
+// 武器的攻击逻辑在 src/weapons/ 里，主角只负责把输入交给当前武器，并把武器图挂在手上。
+// 攻击方向跟鼠标；不攻击时武器常驻在手上，方向跟角色朝向（不跟鼠标转）。
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV, listen } from '../core/events.js';
@@ -8,8 +9,13 @@ import { tex, imageInfo } from '../core/assets.js';
 import { createWeapon } from '../core/registry.js';
 import { damageNumber, shake, hurtArc } from '../core/fx.js';
 
-/** 攻击后多少秒内身体保持朝向鼠标 */
+/** 攻击后多少秒内身体保持朝向攻击方向 */
 const AIM_FACE_HOLD = 0.4;
+/**
+ * 不攻击时武器的基准方向（弧度，按朝右写，朝左时左右镜像），再叠加 REST_POSE.off。
+ * 正面和侧面一样竖拿在身侧，背面朝上背在身后。
+ */
+const REST_DIR = { side: 0, down: 0, up: -Math.PI / 2 };
 /**
  * 武器待命姿势：手伸在身体外侧（reach = 主角半径的倍数），刃相对瞄准方向往上抬 off 弧度。
  * 武器实例可以提供 pose = { off, reach, aim, trail } 覆盖它（挥砍动画就是 tween 这几个值），见接口约定第四节。
@@ -38,6 +44,9 @@ export class Player {
     this.moveMult = 1;
     this.aimLocked = false;
     this.faceX = 1;
+    /** 角色朝向向量：移动时跟移动方向，攻击时跟攻击方向，站着不动保持上一次的朝向 */
+    this.faceDirX = 0;
+    this.faceDirY = 1;
 
     // 输入
     const kb = scene.input.keyboard;
@@ -102,9 +111,10 @@ export class Player {
     this.secondaryQueued = false;
     this.aimFaceT = (this.aimFaceT || 0) - dt;
 
-    // 朝向：攻击时（和攻击后 AIM_FACE_HOLD 秒内）、站着不动时朝向鼠标；其余时候朝移动方向
-    const faceAim = this.aimFaceT > 0 || m === 0;
-    const dirX = faceAim ? Math.cos(this.aim) : mx, dirY = faceAim ? Math.sin(this.aim) : my;
+    // 朝向：攻击时（和攻击后 AIM_FACE_HOLD 秒内）朝攻击方向；移动时朝移动方向；站着不动保持上一次的朝向
+    if (this.aimFaceT > 0) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
+    else if (m > 0) { this.faceDirX = mx; this.faceDirY = my; }
+    const dirX = this.faceDirX, dirY = this.faceDirY;
     if (Math.abs(dirX) > 0.01) this.faceX = Math.sign(dirX);
     // 武器挥砍时告诉画面显示第几个攻击帧（有攻击动画才生效）
     this.view.attackFrame = w?.pose?.frame ?? null;
@@ -115,7 +125,13 @@ export class Player {
     this.updateWeaponSprite();
   }
 
-  /** 把当前武器图挂在手上，握把在手里，刃指向瞄准方向 */
+  /** 不攻击时武器的基准方向：跟角色朝向（view.dir + faceX），不跟鼠标 */
+  restAim() {
+    const base = REST_DIR[this.view.dir] ?? 0;
+    return this.faceX < 0 ? Math.PI - base : base;
+  }
+
+  /** 把当前武器图挂在手上，握把在手里。出手时刃指向攻击方向（pose.aim），待命时跟角色朝向 */
   updateWeaponSprite() {
     const w = this.weapon, s = this.weaponSprite;
     if (!w || w.hidden) { s.setVisible(false); return; }
@@ -126,10 +142,11 @@ export class Player {
       s.setOrigin(disp.gripX, 0.5);
       s.setScale(cells(disp.length) / (imageInfo(key)?.w || s.width));
     }
-    // 姿势：off 是相对瞄准方向的偏转（朝右时正值往下转；朝左时自动镜像，所以挥砍总是从上往下）
+    // 姿势：off 是相对基准方向的偏转（朝右时正值往下转；朝左时自动镜像，所以挥砍总是从上往下）
+    // 基准方向：武器出手时用 pose.aim（锁定出手方向），待命时用角色朝向
     const pose = w.pose || REST_POSE;
-    const aim = pose.aim ?? this.aim;
-    const side = Math.cos(aim) < 0 ? -1 : 1;
+    const aim = pose.aim ?? this.restAim();
+    const side = pose.aim != null ? (Math.cos(aim) < 0 ? -1 : 1) : this.faceX;
     const a = aim + (pose.off ?? REST_POSE.off) * side + (w.swing || 0);
     // 手的位置：有攻击帧且标了手心，就对准画里的手；否则手绕着肩膀转（肩膀在身体中心偏上，伸出 reach 倍半径）
     const hand = this.view.handPoint();
