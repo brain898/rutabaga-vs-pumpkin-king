@@ -1,0 +1,193 @@
+// 怪物基类（公共文件）。小怪（src/enemies/）和南瓜王（src/boss/）都继承它，只需要写 think(dt)。
+// 基类负责：碰撞体、画面、出生淡入、受击（闪白、伤害数字、击退、减速、头顶血条）、死亡（碎块、发 ENEMY_KILLED 事件）、
+// 逐关变难的血量和攻击倍率。掉落由 room 模块监听 ENEMY_KILLED 处理，怪物自己不管。
+import Phaser from 'phaser';
+import { CONFIG, cells } from '../config/index.js';
+import { run } from '../core/run-state.js';
+import { bus, EV } from '../core/events.js';
+import { ActorView, DEPTH } from '../core/actor-view.js';
+import { damageNumber, burst } from '../core/fx.js';
+
+const SPAWN_TIME = 0.5; // 出生淡入 0.5 秒，期间不行动（测试机同值）
+const KB_TIME = 0.12;   // 击退持续 0.12 秒（测试机同值）
+
+export class Enemy {
+  /**
+   * @param {Phaser.Scene} scene RoomScene
+   * @param {number} x 像素
+   * @param {number} y 像素
+   * @param {object} o
+   * @param {string} o.type 类型 id（vamp / zomb / witch / skel / king）
+   * @param {number} o.hp 基础血量（逐关变难前）
+   * @param {number} o.radius 碰撞半径（格）
+   * @param {string} o.texture 立绘 key
+   * @param {number} o.canvas 立绘显示边长（格）
+   * @param {boolean} [o.scaled=true] 是否吃逐关变难倍率
+   */
+  constructor(scene, x, y, o) {
+    this.scene = scene;
+    this.ctx = scene.ctx;
+    this.type = o.type;
+    this.requestedType = o.requestedType || o.type;
+    this.isEnemy = true;
+    const scaled = o.scaled !== false;
+    this.hpScale = scaled ? run.enemyHpScale() : 1;
+    this.atkScale = scaled ? run.enemyAtkScale() : 1;
+    this.maxHp = o.hp * this.hpScale;
+    this.hp = this.maxHp;
+    this.radius = cells(o.radius);
+
+    /** 计入「房间里还有活着的怪」，为 false 时门才可能打开 */
+    this.alive = true;
+    /** 能不能被打 */
+    this.hittable = true;
+    /** 玩家能不能把它推开 / 被它挡住（冲刺中的僵尸、南瓜王设为 false） */
+    this.solidToPlayer = true;
+
+    // 碰撞体：一个看不见的圆
+    const d = this.radius * 2;
+    this.body = scene.add.zone(x, y, d, d);
+    this.body.entity = this;
+    this.ctx.groups.enemies.add(this.body);
+    this.body.body.setCircle(this.radius).setCollideWorldBounds(true);
+
+    this.view = new ActorView(scene, { texture: o.texture, canvas: o.canvas, x, y, shadow: (o.radius * 2.6) });
+
+    this.state = 'spawn';
+    this.t = 0;
+    this.spawnT = SPAWN_TIME;
+    this.kbT = 0;
+    this.kbVx = 0;
+    this.kbVy = 0;
+    this.slowT = 0;
+    this.slowF = 1;
+    this.faceX = 0;
+    this.hpBar = null;
+    this.hpBarT = 0;
+    this.view.setAlpha(0.3);
+    bus.emit(EV.ENEMY_SPAWN, { enemy: this });
+  }
+
+  get x() { return this.body.x; }
+  get y() { return this.body.y; }
+  get player() { return this.ctx.player; }
+  /** 减速倍率（被法杖打中时 < 1） */
+  get slowFactor() { return this.slowT > 0 ? this.slowF : 1; }
+
+  distToPlayer() { return Phaser.Math.Distance.Between(this.x, this.y, this.player.x, this.player.y); }
+  angleToPlayer() { return Math.atan2(this.player.y - this.y, this.player.x - this.x); }
+  /** 和玩家身体边缘之间的距离（像素） */
+  gapToPlayer() { return this.distToPlayer() - this.radius - this.player.radius; }
+
+  /** 按逐关变难倍率换算后的伤害 */
+  dmg(base) { return base * this.atkScale; }
+  /** 打玩家一下（自动乘攻击倍率），返回是否真的打中（无敌帧内返回 false） */
+  hurtPlayer(base) { return this.player.hurt(this.dmg(base), this.x, this.y); }
+
+  /** 以 speed（格/秒）朝 (x, y) 走，会乘减速倍率 */
+  moveToward(x, y, speed) {
+    const a = Math.atan2(y - this.y, x - this.x);
+    this.moveAngle(a, speed);
+  }
+  /** 以 speed（格/秒）朝 angle 方向走 */
+  moveAngle(angle, speed) {
+    const v = cells(speed) * this.slowFactor;
+    this.body.body.setVelocity(Math.cos(angle) * v, Math.sin(angle) * v);
+    this.faceX = Math.cos(angle);
+  }
+  stop() { this.body.body.setVelocity(0, 0); }
+
+  /** 每帧由 RoomScene 调用 */
+  update(dt) {
+    if (!this.alive && !this.body.active) return;
+    if (this.spawnT > 0) {
+      this.spawnT -= dt;
+      this.view.setAlpha(1 - (Math.max(0, this.spawnT) / SPAWN_TIME) * 0.7);
+      this.stop();
+      if (this.spawnT <= 0) { this.state = 'idle'; this.onSpawned(); }
+    } else if (this.kbT > 0) {
+      this.kbT -= dt;
+      this.body.body.setVelocity(this.kbVx, this.kbVy);
+    } else {
+      if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal ?? null); }
+      this.think(dt);
+    }
+    const v = this.body.body.velocity;
+    this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: Math.hypot(v.x, v.y) > 5, faceX: this.faceX });
+    this.updateHpBar(dt);
+  }
+
+  /** 出生淡入结束时调用一次，子类可重写 */
+  onSpawned() {}
+
+  /** 子类实现：每帧的行为（追击、攻击、状态机） */
+  think(dt) {}
+
+  /** 被击退时调用（例如冲刺中被打断），子类可重写 */
+  onKnockback() {}
+
+  /**
+   * 受击。由 core/combat.js 的 hitTarget 调用，一般不需要直接调用。
+   * @param {number} amount 最终伤害
+   * @param {{ crit?: boolean, angle?: number, kb?: number, slow?: {pct:number,dur:number} }} o
+   */
+  takeHit(amount, o = {}) {
+    if (!this.hittable) return;
+    this.hp -= amount;
+    this.view.flash();
+    this.view.squash(1.15, 0.85);
+    damageNumber(this.scene, this.x, this.y - this.radius - 20, amount, { crit: o.crit });
+    if (o.kb > 0 && o.angle != null && this.knockbackable !== false) {
+      this.kbT = KB_TIME;
+      this.kbVx = (Math.cos(o.angle) * cells(o.kb)) / KB_TIME;
+      this.kbVy = (Math.sin(o.angle) * cells(o.kb)) / KB_TIME;
+      this.onKnockback();
+    }
+    if (o.slow) {
+      this.slowT = o.slow.dur;
+      this.slowF = Phaser.Math.Clamp(1 - o.slow.pct / 100, 0, 1);
+      this.view.setBaseTint(0x9a8cff); // 被减速染蓝紫色
+    }
+    this.hpBarT = 3;
+    bus.emit(EV.ENEMY_HURT, { enemy: this, amount, crit: !!o.crit });
+    if (this.hp <= 0) this.onZeroHp();
+  }
+
+  /** 血量归零时调用。默认直接死；骷髅重写成散架 */
+  onZeroHp() { this.die(); }
+
+  /** 死亡：碎块特效、发 ENEMY_KILLED（drops = 是否掉落）、销毁 */
+  die({ drops = true } = {}) {
+    if (!this.alive) return;
+    this.alive = false;
+    this.hittable = false;
+    run.stats.kills++;
+    burst(this.scene, this.x, this.y, 0xff8a1f, 12);
+    bus.emit(EV.ENEMY_KILLED, { enemy: this, type: this.type, x: this.x, y: this.y, drops });
+    this.destroy();
+  }
+
+  updateHpBar(dt) {
+    if (this.hpBarT > 0) this.hpBarT -= dt;
+    const show = this.hpBarT > 0 && this.hp > 0 && this.showHpBar !== false;
+    if (!show) { if (this.hpBar) this.hpBar.setVisible(false); return; }
+    if (!this.hpBar) this.hpBar = this.scene.add.graphics();
+    const w = Math.max(36, this.radius * 2.4), k = Phaser.Math.Clamp(this.hp / this.maxHp, 0, 1);
+    const x = this.x - w / 2, y = this.view.sprite.getTopCenter().y - 8;
+    this.hpBar.clear().setVisible(true).setDepth(DEPTH.hud - 3);
+    this.hpBar.fillStyle(0x000000, 0.6).fillRect(x - 1, y - 1, w + 2, 7);
+    this.hpBar.fillStyle(0xe8586a, 1).fillRect(x, y, w * k, 5);
+  }
+
+  destroy() {
+    this.alive = false;
+    this.hittable = false;
+    this.onDestroy();
+    this.view.destroy();
+    if (this.hpBar) this.hpBar.destroy();
+    this.body.destroy();
+  }
+
+  /** 销毁时调用，子类清理自己的特效、弹道 */
+  onDestroy() {}
+}

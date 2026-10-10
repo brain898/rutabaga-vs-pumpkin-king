@@ -1,0 +1,23 @@
+// 入口（公共文件）。注册各模块、创建游戏。
+import Phaser from 'phaser';
+import { GAME_W, GAME_H } from './config/index.js';
+import './weapons/index.js';
+import './enemies/index.js';
+import './boss/index.js';
+import { BootScene, TitleScene, RewardScene, GameOverScene, VictoryScene } from './scenes/scenes.js';
+import { RoomScene } from './scenes/RoomScene.js';
+import { DEV, installDev } from './core/dev.js';
+
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: GAME_W,
+  height: GAME_H,
+  backgroundColor: '#120d0a',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  physics: { default: 'arcade', arcade: { debug: DEV.debug } },
+  input: { mouse: { preventDefaultWheel: true } },
+  scene: [BootScene, TitleScene, RoomScene, RewardScene, GameOverScene, VictoryScene],
+});
+
+installDev(game);

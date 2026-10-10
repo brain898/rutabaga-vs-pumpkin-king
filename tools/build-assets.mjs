@@ -1,0 +1,415 @@
+// 素材处理脚本：把 03-素材 里的原图缩放、切图、对齐后输出到 public/assets/，并生成 manifest.json。
+// 原图只读，不改。public/assets/ 整个目录由本脚本生成，每次运行先清空，不要手动往里放文件。
+//
+// 用法：
+//   npm run assets                       处理单图 + 逐帧动画（默认读 03-素材/1010-逐帧动画/）
+//   npm run assets -- --no-anim          只处理单图，忽略所有动画（验证回退用）
+//   npm run assets -- --anim-dir <目录>  从别的目录读动画四宫格（测试素材用）
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const SRC_DIR = path.resolve(ROOT, '../../03-素材/1009-P0素材');
+const DEFAULT_ANIM_DIR = path.resolve(ROOT, '../../03-素材/1010-逐帧动画');
+const OUT_DIR = path.join(ROOT, 'public/assets');
+
+const args = process.argv.slice(2);
+const NO_ANIM = args.includes('--no-anim');
+const animDirArg = args.indexOf('--anim-dir');
+const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg + 1]) : DEFAULT_ANIM_DIR;
+
+// ---------- 素材清单 ----------
+// 角色：按脚底对齐放进正方形画布。size = 画布边长。
+const ACTORS = [
+  { key: 'hero', file: 'hero.png', size: 256 },
+  { key: 'enemy_vampire', file: 'enemy_vampire.png', size: 256 },
+  { key: 'enemy_zombie', file: 'enemy_zombie.png', size: 256 },
+  { key: 'enemy_witch', file: 'enemy_witch.png', size: 256 },
+  { key: 'enemy_skeleton', file: 'enemy_skeleton.png', size: 256 },
+  { key: 'skeleton_pile', file: 'skeleton_pile.png', size: 256 },
+  { key: 'boss_phase1', file: 'boss_phase1.png', size: 512 },
+  { key: 'boss_phase2', file: 'boss_phase2.png', size: 512 },
+];
+
+// 单个物件：裁掉透明边后，最长边缩到 max。
+const ITEMS = [
+  { key: 'gate_closed', file: 'gate_closed.png', max: 256 },
+  { key: 'gate_open', file: 'gate_open.png', max: 256 },
+  { key: 'proj_bone', file: 'projectile_bone.png', max: 96 },
+  { key: 'boss_bomb_armed', file: 'boss_bomb_armed.png', max: 128 },
+  { key: 'card_common', file: 'card_common.png', max: 384 },
+  { key: 'card_rare', file: 'card_rare.png', max: 384 },
+  { key: 'slot_machine', file: 'slot_machine.png', max: 512 },
+  { key: 'weapon_sword_plus', file: 'weapon_sword_plus.png', max: 320 },
+  { key: 'weapon_bow_plus', file: 'weapon_bow_plus.png', max: 320 },
+  { key: 'weapon_axe_plus', file: 'weapon_axe_plus.png', max: 320 },
+  { key: 'weapon_hammer_plus', file: 'weapon_hammer_plus.png', max: 320 },
+  { key: 'weapon_staff_plus', file: 'weapon_staff_plus.png', max: 320 },
+];
+
+// 图集：按连通区域切开。order：x = 从左到右，y = 从上到下。keys 的顺序就是切出来的顺序。
+const SHEETS = [
+  { file: 'weapons_sheet.png', order: 'x', max: 256,
+    keys: ['weapon_sword', 'weapon_bow', 'weapon_axe', 'weapon_hammer', 'weapon_staff'] },
+  { file: 'projectiles_sheet.png', order: 'x', max: 96,
+    keys: ['proj_arrow', 'proj_orb', 'proj_hex', 'proj_bomb', 'proj_seed', 'fx_slash'], maxOverride: { fx_slash: 192 } },
+  { file: 'obstacles_solid.png', order: 'x', max: 192, keys: ['obs_boulder', 'obs_stump', 'obs_wall'] },
+  { file: 'obstacles_breakable.png', order: 'x', max: 192, keys: ['obs_hay', 'obs_crate', 'obs_basket', 'obs_scarecrow'] },
+  { file: 'drops_sheet.png', order: 'x', max: 96, keys: ['pickup_pumpkin', 'pickup_heart'] },
+  { file: 'card_icons.png', order: 'x', max: 128, keys: ['icon_hp', 'icon_crit', 'icon_spd', 'icon_atk', 'icon_aspd'] },
+  { file: 'ui_frames.png', order: 'y', max: 768, keys: ['ui_hpbar', 'ui_bossbar', 'ui_slot'],
+    maxOverride: { ui_hpbar: 512, ui_slot: 128 } },
+];
+
+// 地面：优先用去掉内侧装饰的 clean 版。
+const GROUNDS = [
+  { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1152, height: 768 },
+];
+
+const ANIM_FPS = 8;
+const BASELINE = 0.97; // 脚底在画布高度的 97% 处
+
+// ---------- 图像工具（RGBA raw buffer） ----------
+async function loadRGBA(file) {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
+function isOpaque(img) {
+  for (let i = 3; i < img.data.length; i += 4) if (img.data[i] < 250) return false;
+  return true;
+}
+
+// 白底去背景：从四条边开始泛洪，把和边缘连通的近白色像素变透明。
+// 只处理连通到边缘的白色，角色身上的白色高光不会被抠掉（粗黑描边把它们隔开了）。
+function removeWhiteBackground(img) {
+  const { data, width: w, height: h } = img;
+  const near = (i) => {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    return r >= 232 && g >= 232 && b >= 232 && Math.max(r, g, b) - Math.min(r, g, b) < 24;
+  };
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  const push = (x, y) => {
+    const p = y * w + x;
+    if (seen[p]) return;
+    seen[p] = 1;
+    if (near(p * 4)) stack.push(p);
+  };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (stack.length) {
+    const p = stack.pop();
+    data[p * 4 + 3] = 0;
+    const x = p % w, y = (p / w) | 0;
+    if (x > 0) push(x - 1, y);
+    if (x < w - 1) push(x + 1, y);
+    if (y > 0) push(x, y - 1);
+    if (y < h - 1) push(x, y + 1);
+  }
+  // 边缘一圈半透明，减轻白边
+  for (let p = 0; p < w * h; p++) {
+    if (data[p * 4 + 3] === 0) continue;
+    const x = p % w, y = (p / w) | 0;
+    const nb = (x > 0 && data[(p - 1) * 4 + 3] === 0) || (x < w - 1 && data[(p + 1) * 4 + 3] === 0) ||
+      (y > 0 && data[(p - w) * 4 + 3] === 0) || (y < h - 1 && data[(p + w) * 4 + 3] === 0);
+    if (nb && near(p * 4)) data[p * 4 + 3] = 96;
+  }
+  return img;
+}
+
+async function loadSprite(file) {
+  const img = await loadRGBA(file);
+  if (isOpaque(img)) {
+    console.log(`  去白底：${path.basename(file)}`);
+    removeWhiteBackground(img);
+  }
+  return img;
+}
+
+function bbox(img, rect = { x: 0, y: 0, w: img.width, h: img.height }, thresh = 16) {
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let y = rect.y; y < rect.y + rect.h; y++) {
+    for (let x = rect.x; x < rect.x + rect.w; x++) {
+      if (img.data[(y * img.width + x) * 4 + 3] > thresh) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function crop(img, r) {
+  const out = Buffer.alloc(r.w * r.h * 4);
+  for (let y = 0; y < r.h; y++) {
+    img.data.copy(out, y * r.w * 4, ((r.y + y) * img.width + r.x) * 4, ((r.y + y) * img.width + r.x + r.w) * 4);
+  }
+  return { data: out, width: r.w, height: r.h };
+}
+
+async function resizeRGBA(img, w, h) {
+  const { data, info } = await sharp(img.data, { raw: { width: img.width, height: img.height, channels: 4 } })
+    .resize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), { fit: 'fill', kernel: 'lanczos3' })
+    .raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
+function blank(w, h) { return { data: Buffer.alloc(w * h * 4), width: w, height: h }; }
+
+function blit(dst, src, dx, dy) {
+  for (let y = 0; y < src.height; y++) {
+    const ty = dy + y;
+    if (ty < 0 || ty >= dst.height) continue;
+    for (let x = 0; x < src.width; x++) {
+      const tx = dx + x;
+      if (tx < 0 || tx >= dst.width) continue;
+      const si = (y * src.width + x) * 4, di = (ty * dst.width + tx) * 4;
+      const a = src.data[si + 3] / 255;
+      if (a === 0) continue;
+      const da = dst.data[di + 3] / 255, oa = a + da * (1 - a);
+      for (let c = 0; c < 3; c++) {
+        dst.data[di + c] = Math.round((src.data[si + c] * a + dst.data[di + c] * da * (1 - a)) / oa);
+      }
+      dst.data[di + 3] = Math.round(oa * 255);
+    }
+  }
+}
+
+async function writePNG(img, name) {
+  const file = path.join(OUT_DIR, name);
+  await sharp(img.data, { raw: { width: img.width, height: img.height, channels: 4 } })
+    .png({ palette: true, quality: 92, effort: 8, compressionLevel: 9 })
+    .toFile(file);
+  return file;
+}
+
+// ---------- 连通区域切图 ----------
+// 图集里物件间距只有 5～40 像素，有的还被半透明描边粘在一起，所以：
+// 1. 按 2×2 降采样，只用实心像素（alpha > 128）找 8 连通区域；
+// 2. 面积最大的 expected 个是主体，火星、闪光这类小碎片并入离它最近的主体（60 像素内），更远的丢掉；
+// 3. 半透明的边缘像素归给最近的区域（从实心区域向外逐层扩散）。
+// 裁切时只拷贝属于自己的像素，不会带进邻居的边角。
+function components(img, expected, order) {
+  const f = 2;
+  const gw = Math.ceil(img.width / f), gh = Math.ceil(img.height / f);
+  const mask = new Uint8Array(gw * gh), soft = new Uint8Array(gw * gh);
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const a = img.data[(y * img.width + x) * 4 + 3], p = ((y / f) | 0) * gw + ((x / f) | 0);
+      if (a > 128) mask[p] = 1;
+      if (a > 4) soft[p] = 1;
+    }
+  }
+  const label = new Int32Array(gw * gh).fill(-1);
+  const comps = [];
+  for (let s = 0; s < gw * gh; s++) {
+    if (!mask[s] || label[s] >= 0) continue;
+    const c = { id: comps.length, x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 };
+    const st = [s]; label[s] = c.id;
+    while (st.length) {
+      const p = st.pop(), x = p % gw, y = (p / gw) | 0;
+      c.n++; c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+        const q = yy * gw + xx;
+        if (mask[q] && label[q] < 0) { label[q] = c.id; st.push(q); }
+      }
+    }
+    comps.push(c);
+  }
+  const main = comps.slice().sort((a, b) => b.n - a.n).slice(0, expected);
+  const owner = new Int32Array(comps.length).fill(-1);
+  main.forEach((m, i) => { owner[m.id] = i; m.members = [m.id]; });
+  const gap = (a, b) => Math.max(0, a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+  for (const c of comps) {
+    if (owner[c.id] >= 0) continue;
+    let best = -1, bd = 60 / f;
+    main.forEach((m, i) => { const d = gap(c, m); if (d <= bd) { bd = d; best = i; } });
+    if (best >= 0) {
+      const m = main[best];
+      owner[c.id] = best; m.members.push(c.id);
+      m.x0 = Math.min(m.x0, c.x0); m.x1 = Math.max(m.x1, c.x1); m.y0 = Math.min(m.y0, c.y0); m.y1 = Math.max(m.y1, c.y1);
+    }
+  }
+  // 半透明边缘：从已归属的格子向外逐层扩散
+  let frontier = [];
+  for (let p = 0; p < gw * gh; p++) if (label[p] >= 0 && owner[label[p]] >= 0) frontier.push(p);
+  while (frontier.length) {
+    const next = [];
+    for (const p of frontier) {
+      const x = p % gw, y = (p / gw) | 0;
+      for (const q of [x > 0 ? p - 1 : -1, x < gw - 1 ? p + 1 : -1, y > 0 ? p - gw : -1, y < gh - 1 ? p + gw : -1]) {
+        if (q < 0 || !soft[q] || label[q] >= 0) continue;
+        label[q] = label[p];
+        next.push(q);
+      }
+    }
+    frontier = next;
+  }
+  const groups = main.map((m, i) => ({
+    index: i,
+    // 外扩 4 格，留出半透明边缘，之后再按 alpha 裁紧
+    rect: (() => {
+      const x0 = Math.max(0, (m.x0 - 4) * f), y0 = Math.max(0, (m.y0 - 4) * f);
+      return { x: x0, y: y0, w: Math.min(img.width, (m.x1 + 5) * f) - x0, h: Math.min(img.height, (m.y1 + 5) * f) - y0 };
+    })(),
+  }));
+  groups.sort((a, b) => order === 'y' ? a.rect.y - b.rect.y : a.rect.x - b.rect.x);
+  // 只拷贝属于该物件的像素
+  return groups.map((g) => {
+    const out = Buffer.alloc(g.rect.w * g.rect.h * 4);
+    for (let y = 0; y < g.rect.h; y++) for (let x = 0; x < g.rect.w; x++) {
+      const sx = g.rect.x + x, sy = g.rect.y + y;
+      const l = label[((sy / f) | 0) * gw + ((sx / f) | 0)];
+      if (l < 0 || owner[l] !== g.index) continue;
+      img.data.copy(out, (y * g.rect.w + x) * 4, (sy * img.width + sx) * 4, (sy * img.width + sx) * 4 + 4);
+    }
+    const piece = { data: out, width: g.rect.w, height: g.rect.h };
+    return crop(piece, bbox(piece));
+  });
+}
+
+// ---------- 角色对齐 ----------
+// frames：已裁掉透明边的若干帧。所有帧用同一个缩放倍数，水平居中，脚底（包围盒下沿）对齐到同一条基线。
+function actorScale(frames, size) {
+  const pad = Math.round(size * 0.03);
+  const maxW = Math.max(...frames.map((f) => f.width));
+  const maxH = Math.max(...frames.map((f) => f.height));
+  return Math.min((size - 2 * pad) / maxW, (size * BASELINE - pad) / maxH);
+}
+
+async function placeActor(frame, k, size) {
+  const r = await resizeRGBA(frame, frame.width * k, frame.height * k);
+  const canvas = blank(size, size);
+  blit(canvas, r, Math.round((size - r.width) / 2), Math.round(size * BASELINE - r.height));
+  return canvas;
+}
+
+// ---------- 主流程 ----------
+const manifest = { generated: new Date().toISOString(), images: {}, anims: {} };
+let totalBytes = 0;
+
+function record(key, file, extra) {
+  const stat = fs.statSync(file);
+  totalBytes += stat.size;
+  manifest.images[key] = { url: 'assets/' + path.basename(file), ...extra };
+}
+
+async function processActors(animByBase) {
+  for (const a of ACTORS) {
+    const src = path.join(SRC_DIR, a.file);
+    if (!fs.existsSync(src)) { console.warn(`  缺少 ${a.file}，跳过`); continue; }
+    const img = await loadSprite(src);
+    const frame = crop(img, bbox(img));
+    let k = actorScale([frame], a.size);
+    const anim = animByBase[a.key];
+    if (anim) {
+      // 有走路动画时，站立帧缩放到和走路帧一样高，保证站着和走路时大小一致
+      k = Math.min(k, anim.meanHeight / frame.height);
+    }
+    const out = await placeActor(frame, k, a.size);
+    const file = await writePNG(out, a.key + '.png');
+    record(a.key, file, { kind: 'actor', w: a.size, h: a.size, originX: 0.5, originY: BASELINE });
+  }
+}
+
+async function processItems() {
+  for (const it of ITEMS) {
+    const src = path.join(SRC_DIR, it.file);
+    if (!fs.existsSync(src)) { console.warn(`  缺少 ${it.file}，跳过`); continue; }
+    const img = await loadSprite(src);
+    const c = crop(img, bbox(img));
+    const k = Math.min(1, it.max / Math.max(c.width, c.height));
+    const r = await resizeRGBA(c, c.width * k, c.height * k);
+    const file = await writePNG(r, it.key + '.png');
+    record(it.key, file, { kind: 'item', w: r.width, h: r.height });
+  }
+}
+
+async function processSheets() {
+  for (const sh of SHEETS) {
+    const src = path.join(SRC_DIR, sh.file);
+    if (!fs.existsSync(src)) { console.warn(`  缺少 ${sh.file}，跳过`); continue; }
+    const img = await loadSprite(src);
+    const pieces = components(img, sh.keys.length, sh.order);
+    if (pieces.length !== sh.keys.length) {
+      console.warn(`  ${sh.file}：期望 ${sh.keys.length} 个物件，实际找到 ${pieces.length} 个，请检查`);
+    }
+    for (let i = 0; i < Math.min(pieces.length, sh.keys.length); i++) {
+      const key = sh.keys[i];
+      const max = (sh.maxOverride && sh.maxOverride[key]) || sh.max;
+      const c = pieces[i];
+      const k = Math.min(1, max / Math.max(c.width, c.height));
+      const r = await resizeRGBA(c, c.width * k, c.height * k);
+      const file = await writePNG(r, key + '.png');
+      record(key, file, { kind: 'item', w: r.width, h: r.height });
+    }
+  }
+}
+
+async function processGrounds() {
+  for (const g of GROUNDS) {
+    const name = g.files.find((f) => fs.existsSync(path.join(SRC_DIR, f)));
+    if (!name) { console.warn(`  缺少 ${g.key} 地面图，跳过`); continue; }
+    const file = path.join(OUT_DIR, g.key + '.jpg');
+    await sharp(path.join(SRC_DIR, name)).resize(g.width, g.height, { fit: 'fill' }).jpeg({ quality: 84, mozjpeg: true }).toFile(file);
+    record(g.key, file, { kind: 'ground', w: g.width, h: g.height, source: name });
+  }
+}
+
+// 逐帧动画：*_walk_sheet.png（2×2 四宫格，左上、右上、左下、右下）→ *_walk.png（4 帧横条）
+async function processAnims() {
+  const animByBase = {};
+  if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
+  if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
+  const files = fs.readdirSync(ANIM_DIR).filter((f) => /_walk(_[a-z0-9]+)?_sheet\.png$/i.test(f));
+  if (!files.length) { console.log('动画目录里没有 *_walk_sheet.png，全部角色用单图'); return animByBase; }
+  for (const f of files) {
+    const animKey = f.replace(/_sheet\.png$/i, '');
+    const actor = ACTORS.filter((a) => animKey.startsWith(a.key + '_walk')).sort((a, b) => b.key.length - a.key.length)[0];
+    if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
+    const img = await loadSprite(path.join(ANIM_DIR, f));
+    const hw = Math.floor(img.width / 2), hh = Math.floor(img.height / 2);
+    const cells = [[0, 0], [hw, 0], [0, hh], [hw, hh]].map(([x, y]) => ({ x, y, w: hw, h: hh }));
+    const frames = [];
+    for (const cell of cells) {
+      const b = bbox(img, cell);
+      if (!b) break;
+      frames.push(crop(img, b));
+    }
+    if (frames.length !== 4) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
+    const size = actor.size;
+    const k = actorScale(frames, size);
+    const strip = blank(size * 4, size);
+    for (let i = 0; i < 4; i++) blit(strip, await placeActor(frames[i], k, size), i * size, 0);
+    const file = await writePNG(strip, animKey + '.png');
+    totalBytes += fs.statSync(file).size;
+    manifest.anims[animKey] = { url: 'assets/' + animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: 4, fps: ANIM_FPS };
+    // 主走路动画（不带后缀的 _walk）决定站立帧的大小
+    if (animKey === actor.key + '_walk') {
+      animByBase[actor.key] = { meanHeight: frames.reduce((s, fr) => s + fr.height * k, 0) / 4 };
+    }
+    console.log(`  动画 ${animKey}：4 帧，来自 ${f}`);
+  }
+  return animByBase;
+}
+
+async function main() {
+  console.log(`源目录：${SRC_DIR}`);
+  fs.rmSync(OUT_DIR, { recursive: true, force: true });
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const animByBase = await processAnims();
+  await processActors(animByBase);
+  await processItems();
+  await processSheets();
+  await processGrounds();
+  fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  console.log(`完成：${Object.keys(manifest.images).length} 张图，${Object.keys(manifest.anims).length} 个动画，共 ${(totalBytes / 1024).toFixed(0)} KB`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

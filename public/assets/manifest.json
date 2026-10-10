@@ -1,0 +1,382 @@
+{
+  "generated": "2026-10-10T10:19:14.917Z",
+  "images": {
+    "hero": {
+      "url": "assets/hero.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "enemy_vampire": {
+      "url": "assets/enemy_vampire.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "enemy_zombie": {
+      "url": "assets/enemy_zombie.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "enemy_witch": {
+      "url": "assets/enemy_witch.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "enemy_skeleton": {
+      "url": "assets/enemy_skeleton.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "skeleton_pile": {
+      "url": "assets/skeleton_pile.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "boss_phase1": {
+      "url": "assets/boss_phase1.png",
+      "kind": "actor",
+      "w": 512,
+      "h": 512,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "boss_phase2": {
+      "url": "assets/boss_phase2.png",
+      "kind": "actor",
+      "w": 512,
+      "h": 512,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "gate_closed": {
+      "url": "assets/gate_closed.png",
+      "kind": "item",
+      "w": 256,
+      "h": 158
+    },
+    "gate_open": {
+      "url": "assets/gate_open.png",
+      "kind": "item",
+      "w": 256,
+      "h": 165
+    },
+    "proj_bone": {
+      "url": "assets/proj_bone.png",
+      "kind": "item",
+      "w": 96,
+      "h": 36
+    },
+    "boss_bomb_armed": {
+      "url": "assets/boss_bomb_armed.png",
+      "kind": "item",
+      "w": 111,
+      "h": 128
+    },
+    "card_common": {
+      "url": "assets/card_common.png",
+      "kind": "item",
+      "w": 269,
+      "h": 384
+    },
+    "card_rare": {
+      "url": "assets/card_rare.png",
+      "kind": "item",
+      "w": 266,
+      "h": 384
+    },
+    "slot_machine": {
+      "url": "assets/slot_machine.png",
+      "kind": "item",
+      "w": 361,
+      "h": 512
+    },
+    "weapon_sword_plus": {
+      "url": "assets/weapon_sword_plus.png",
+      "kind": "item",
+      "w": 320,
+      "h": 123
+    },
+    "weapon_bow_plus": {
+      "url": "assets/weapon_bow_plus.png",
+      "kind": "item",
+      "w": 161,
+      "h": 320
+    },
+    "weapon_axe_plus": {
+      "url": "assets/weapon_axe_plus.png",
+      "kind": "item",
+      "w": 320,
+      "h": 210
+    },
+    "weapon_hammer_plus": {
+      "url": "assets/weapon_hammer_plus.png",
+      "kind": "item",
+      "w": 320,
+      "h": 149
+    },
+    "weapon_staff_plus": {
+      "url": "assets/weapon_staff_plus.png",
+      "kind": "item",
+      "w": 320,
+      "h": 128
+    },
+    "weapon_sword": {
+      "url": "assets/weapon_sword.png",
+      "kind": "item",
+      "w": 256,
+      "h": 120
+    },
+    "weapon_bow": {
+      "url": "assets/weapon_bow.png",
+      "kind": "item",
+      "w": 75,
+      "h": 256
+    },
+    "weapon_axe": {
+      "url": "assets/weapon_axe.png",
+      "kind": "item",
+      "w": 256,
+      "h": 166
+    },
+    "weapon_hammer": {
+      "url": "assets/weapon_hammer.png",
+      "kind": "item",
+      "w": 256,
+      "h": 145
+    },
+    "weapon_staff": {
+      "url": "assets/weapon_staff.png",
+      "kind": "item",
+      "w": 256,
+      "h": 158
+    },
+    "proj_arrow": {
+      "url": "assets/proj_arrow.png",
+      "kind": "item",
+      "w": 96,
+      "h": 42
+    },
+    "proj_orb": {
+      "url": "assets/proj_orb.png",
+      "kind": "item",
+      "w": 74,
+      "h": 96
+    },
+    "proj_hex": {
+      "url": "assets/proj_hex.png",
+      "kind": "item",
+      "w": 83,
+      "h": 96
+    },
+    "proj_bomb": {
+      "url": "assets/proj_bomb.png",
+      "kind": "item",
+      "w": 78,
+      "h": 96
+    },
+    "proj_seed": {
+      "url": "assets/proj_seed.png",
+      "kind": "item",
+      "w": 96,
+      "h": 90
+    },
+    "fx_slash": {
+      "url": "assets/fx_slash.png",
+      "kind": "item",
+      "w": 160,
+      "h": 192
+    },
+    "obs_boulder": {
+      "url": "assets/obs_boulder.png",
+      "kind": "item",
+      "w": 192,
+      "h": 185
+    },
+    "obs_stump": {
+      "url": "assets/obs_stump.png",
+      "kind": "item",
+      "w": 192,
+      "h": 169
+    },
+    "obs_wall": {
+      "url": "assets/obs_wall.png",
+      "kind": "item",
+      "w": 192,
+      "h": 144
+    },
+    "obs_hay": {
+      "url": "assets/obs_hay.png",
+      "kind": "item",
+      "w": 192,
+      "h": 181
+    },
+    "obs_crate": {
+      "url": "assets/obs_crate.png",
+      "kind": "item",
+      "w": 172,
+      "h": 192
+    },
+    "obs_basket": {
+      "url": "assets/obs_basket.png",
+      "kind": "item",
+      "w": 176,
+      "h": 192
+    },
+    "obs_scarecrow": {
+      "url": "assets/obs_scarecrow.png",
+      "kind": "item",
+      "w": 117,
+      "h": 192
+    },
+    "pickup_pumpkin": {
+      "url": "assets/pickup_pumpkin.png",
+      "kind": "item",
+      "w": 96,
+      "h": 93
+    },
+    "pickup_heart": {
+      "url": "assets/pickup_heart.png",
+      "kind": "item",
+      "w": 96,
+      "h": 81
+    },
+    "icon_hp": {
+      "url": "assets/icon_hp.png",
+      "kind": "item",
+      "w": 128,
+      "h": 110
+    },
+    "icon_crit": {
+      "url": "assets/icon_crit.png",
+      "kind": "item",
+      "w": 119,
+      "h": 128
+    },
+    "icon_spd": {
+      "url": "assets/icon_spd.png",
+      "kind": "item",
+      "w": 128,
+      "h": 114
+    },
+    "icon_atk": {
+      "url": "assets/icon_atk.png",
+      "kind": "item",
+      "w": 128,
+      "h": 112
+    },
+    "icon_aspd": {
+      "url": "assets/icon_aspd.png",
+      "kind": "item",
+      "w": 82,
+      "h": 128
+    },
+    "ui_hpbar": {
+      "url": "assets/ui_hpbar.png",
+      "kind": "item",
+      "w": 512,
+      "h": 129
+    },
+    "ui_bossbar": {
+      "url": "assets/ui_bossbar.png",
+      "kind": "item",
+      "w": 768,
+      "h": 125
+    },
+    "ui_slot": {
+      "url": "assets/ui_slot.png",
+      "kind": "item",
+      "w": 128,
+      "h": 125
+    },
+    "ground_level1": {
+      "url": "assets/ground_level1.jpg",
+      "kind": "ground",
+      "w": 1152,
+      "h": 768,
+      "source": "ground_level1_clean.png"
+    }
+  },
+  "anims": {
+    "boss_phase1_walk": {
+      "url": "assets/boss_phase1_walk.png",
+      "base": "boss_phase1",
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "frames": 4,
+      "fps": 8
+    },
+    "boss_phase2_walk": {
+      "url": "assets/boss_phase2_walk.png",
+      "base": "boss_phase2",
+      "frameWidth": 512,
+      "frameHeight": 512,
+      "frames": 4,
+      "fps": 8
+    },
+    "enemy_skeleton_walk_empty": {
+      "url": "assets/enemy_skeleton_walk_empty.png",
+      "base": "enemy_skeleton",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    },
+    "enemy_skeleton_walk": {
+      "url": "assets/enemy_skeleton_walk.png",
+      "base": "enemy_skeleton",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    },
+    "enemy_vampire_walk": {
+      "url": "assets/enemy_vampire_walk.png",
+      "base": "enemy_vampire",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    },
+    "enemy_witch_walk": {
+      "url": "assets/enemy_witch_walk.png",
+      "base": "enemy_witch",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    },
+    "enemy_zombie_walk": {
+      "url": "assets/enemy_zombie_walk.png",
+      "base": "enemy_zombie",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    },
+    "hero_walk": {
+      "url": "assets/hero_walk.png",
+      "base": "hero",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 8
+    }
+  }
+}

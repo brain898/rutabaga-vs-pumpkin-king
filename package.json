@@ -1,0 +1,21 @@
+{
+  "name": "rutabaga-vs-pumpkin-king",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "assets": "node tools/build-assets.mjs",
+    "smoke": "node tools/smoke-test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.58.2",
+    "sharp": "^0.35.5",
+    "vite": "^8.3.4"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  }
+}

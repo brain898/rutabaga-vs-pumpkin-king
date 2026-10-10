@@ -1,0 +1,158 @@
+// 主角（公共文件）：移动、瞄准、武器栏、受伤、无敌帧、死亡。
+// 武器的攻击逻辑在 src/weapons/ 里，主角只负责把输入交给当前武器，并把武器图挂在手上指向鼠标。
+import { CONFIG, cells } from '../config/index.js';
+import { run } from '../core/run-state.js';
+import { bus, EV, listen } from '../core/events.js';
+import { ActorView } from '../core/actor-view.js';
+import { tex, imageInfo } from '../core/assets.js';
+import { createWeapon } from '../core/registry.js';
+import { damageNumber, shake, hurtArc } from '../core/fx.js';
+
+export class Player {
+  constructor(scene, x, y) {
+    this.scene = scene;
+    this.ctx = scene.ctx;
+    const d = CONFIG.display.player;
+    this.radius = cells(d.radius);
+    this.body = scene.add.zone(x, y, this.radius * 2, this.radius * 2);
+    scene.physics.add.existing(this.body);
+    this.body.body.setCircle(this.radius).setCollideWorldBounds(true);
+    this.body.body.pushable = false;
+    this.body.entity = this;
+
+    this.view = new ActorView(scene, { texture: d.texture, canvas: d.canvas, x, y, shadow: 0.75 });
+    this.weaponSprite = scene.add.image(x, y, '__DEFAULT').setVisible(false);
+
+    this.aim = -Math.PI / 2;
+    this.inv = 0;
+    this.dead = false;
+    /** 武器可以临时改移速（大锤前摇 40%）和锁定朝向 */
+    this.moveMult = 1;
+    this.aimLocked = false;
+    this.faceX = 1;
+
+    // 输入
+    const kb = scene.input.keyboard;
+    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,Q');
+    this.secondaryQueued = false;
+    scene.input.mouse?.disableContextMenu();
+    scene.input.on('pointerdown', (p) => { if (p.rightButtonDown()) this.secondaryQueued = true; });
+    scene.input.on('wheel', (p, objs, dx, dy) => { if (!this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
+    this.keys.ONE.on('down', () => run.setActiveSlot(0));
+    this.keys.TWO.on('down', () => run.setActiveSlot(1));
+    this.keys.Q.on('down', () => run.cycleWeapon(1));
+
+    // 武器栏：每栏一个武器实例，换武器时重建
+    this.weapons = [];
+    this.buildWeapons();
+    listen(scene, EV.WEAPONS_CHANGED, () => this.buildWeapons());
+  }
+
+  get x() { return this.body.x; }
+  get y() { return this.body.y; }
+  get weapon() { return this.weapons[run.activeSlot]; }
+
+  buildWeapons() {
+    const old = this.weapons;
+    this.weapons = run.weapons.map((w, slot) => {
+      if (!w) { old[slot]?.destroy?.(); return null; }
+      const prev = old[slot];
+      if (prev && prev.id === w.id && prev.enh === w.enh) return prev;
+      prev?.destroy?.();
+      return createWeapon(this.ctx, w.id, w.enh, slot);
+    });
+    if (this.activeIndex !== run.activeSlot) {
+      old[this.activeIndex]?.onUnequip?.();
+      this.activeIndex = run.activeSlot;
+      this.weapon?.onEquip?.();
+    }
+    this.moveMult = 1;
+    this.aimLocked = false;
+  }
+
+  update(dt) {
+    if (this.dead) { this.body.body.setVelocity(0, 0); this.view.update(this.x, this.y + this.radius, dt, {}); this.weaponSprite.setVisible(false); return; }
+    const k = this.keys;
+    let mx = 0, my = 0;
+    if (k.A.isDown || k.LEFT.isDown) mx -= 1;
+    if (k.D.isDown || k.RIGHT.isDown) mx += 1;
+    if (k.W.isDown || k.UP.isDown) my -= 1;
+    if (k.S.isDown || k.DOWN.isDown) my += 1;
+    const m = Math.hypot(mx, my);
+    if (m > 0) { mx /= m; my /= m; }
+    const spd = cells(run.moveSpeed()) * this.moveMult;
+    this.body.body.setVelocity(mx * spd, my * spd);
+
+    const p = this.scene.input.activePointer;
+    if (!this.aimLocked) this.aim = Math.atan2(p.worldY - this.y, p.worldX - this.x);
+    // 朝向：有水平移动时按移动方向翻转（逐帧动画文档第八节），否则朝着鼠标
+    this.faceX = mx !== 0 ? Math.sign(mx) : Math.cos(this.aim) < 0 ? -1 : 1;
+    this.inv -= dt;
+
+    const w = this.weapon;
+    if (w) w.update(dt, { aim: this.aim, attack: p.leftButtonDown() && p.isDown, secondary: this.secondaryQueued });
+    this.secondaryQueued = false;
+
+    // 无敌帧闪烁
+    this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
+    this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX });
+    this.updateWeaponSprite();
+  }
+
+  /** 把当前武器图挂在手上，握把在手里，刃指向瞄准方向 */
+  updateWeaponSprite() {
+    const w = this.weapon, s = this.weaponSprite;
+    if (!w || w.hidden) { s.setVisible(false); return; }
+    const key = tex(this.scene, w.texture, 'weapon_' + w.id);
+    if (s.texture.key !== key) {
+      s.setTexture(key);
+      const disp = CONFIG.display.weapons[w.id] || { length: 1, gripX: 0.12 };
+      s.setOrigin(disp.gripX, 0.5);
+      s.setScale(cells(disp.length) / (imageInfo(key)?.w || s.width));
+    }
+    const a = this.aim + (w.swing || 0);
+    const handX = this.x + Math.cos(this.aim) * this.radius * 0.9;
+    const handY = this.y - this.radius * 0.6 + Math.sin(this.aim) * this.radius * 0.6;
+    s.setVisible(true).setPosition(handX, handY).setRotation(a);
+    s.setFlipY(Math.cos(this.aim) < 0); // 朝左时上下翻转，刃不会倒过来
+    // 朝上瞄时武器在身体后面，朝下时在前面
+    s.setDepth(this.view.sprite.depth + (Math.sin(this.aim) < -0.2 ? -1 : 1));
+  }
+
+  /**
+   * 受伤。所有伤害玩家的地方都调用这里。返回是否真的扣了血（无敌帧内、已死亡返回 false）。
+   * @param {number} amount
+   * @param {number} [srcX] 攻击来源，用来画方向弧线
+   * @param {number} [srcY]
+   */
+  hurt(amount, srcX, srcY) {
+    if (this.dead || this.inv > 0 || amount <= 0) return false;
+    if (run.god) { damageNumber(this.scene, this.x, this.y - 40, 0, { color: '#9be29b' }); this.inv = CONFIG.base.iframe; return false; }
+    run.damage(amount);
+    this.inv = CONFIG.base.iframe;
+    this.view.flash(110);
+    this.view.squash(0.85, 1.15);
+    shake(this.scene, 0.15);
+    damageNumber(this.scene, this.x, this.y - this.radius - 30, amount, { color: '#e8586a' });
+    if (srcX != null) hurtArc(this.scene, this.x, this.y, srcX, srcY);
+    bus.emit(EV.PLAYER_HURT, { amount, hp: run.hp, maxHp: run.maxHp(), srcX, srcY });
+    if (run.hp <= 0) this.die();
+    return true;
+  }
+
+  die() {
+    if (this.dead) return;
+    this.dead = true;
+    this.view.setAlpha(1);
+    this.view.lieDown();
+    this.weaponSprite.setVisible(false);
+    bus.emit(EV.PLAYER_DEAD, {});
+  }
+
+  destroy() {
+    this.weapons.forEach((w) => w?.destroy?.());
+    this.view.destroy();
+    this.weaponSprite.destroy();
+    this.body.destroy();
+  }
+}
