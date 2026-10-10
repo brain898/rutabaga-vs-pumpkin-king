@@ -40,18 +40,21 @@ export function buildReward(scene, { onContinue }) {
     const title = text(scene, 0, at(L.titleY), t.title, 17, '#3a2412').setStroke('#f3e2c0', 3);
     const line = text(scene, 0, at(L.lineY), t.line, 15, '#5a3416').setStroke('#f3e2c0', 3);
     const c = scene.add.container(x, y, [bg, icon, title, line]).setSize(bg.displayWidth, bg.displayHeight).setInteractive({ useHandCursor: true });
-    c.on('pointerover', () => { if (picked < 0) c.setScale(1.05); });
-    c.on('pointerout', () => { if (picked < 0) c.setScale(1); });
+    c.on('pointerover', () => { if (picked !== i) c.setScale(1.05); });
+    c.on('pointerout', () => { if (picked !== i) c.setScale(1); });
+    // 点卡只是选中，可以改选；点 Continue 才真正生效
     c.on('pointerdown', () => {
-      if (picked >= 0) return;
       picked = i;
-      run.applyCard(card);
-      cards.forEach((o, j) => { o.setScale(j === i ? 1.08 : 0.95).setAlpha(j === i ? 1 : 0.4); });
+      cards.forEach((o, j) => { o.setScale(j === i ? 1.08 : 0.95).setAlpha(j === i ? 1 : 0.55); });
       next.setEnabled(true);
     });
     return c;
   });
 
-  const next = button(scene, 480, 560, 'Continue →', () => onContinue()).setEnabled(false);
+  const next = button(scene, 480, 560, 'Continue →', () => {
+    if (picked < 0) return;
+    run.applyCard(offer[picked]);
+    onContinue();
+  }).setEnabled(false);
   return { cards, next };
 }

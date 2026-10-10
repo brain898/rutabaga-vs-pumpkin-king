@@ -181,8 +181,8 @@
 **要做**：
 1. **HUD**（`hud.js`）：保持接口约定第二节的布局（上边条带：左血条、中 Boss 血条、右南瓜；左下武器格）。血条低于 30% 闪烁；受伤时血条抖一下；南瓜数变化时图标弹一下；当前武器格放大高亮、强化版武器格加金边；斧头扔出去（`WEAPON_STATE grayed`）格子变灰；Boss 血条只在 Boss 房出现，带王冠和「THE PUMPKIN KING」，狂暴时变色。
 2. **结算界面**（`reward.js`），一个界面里放全（布局按美术文档第四节第 2 小节）：
-   - 卡牌三选一：免费、必选一张（选了才能 Continue）；高档卡用 `card_rare`。
-   - 重抽：价格 = `rerollBase + rerollInc × run.rerollCount`，南瓜不够或已经选了卡就不能点；点了扣南瓜、`run.rerollCount++`、刷新三张。
+   - 卡牌三选一：免费、必选一张（选了才能 Continue）；高档卡用 `card_rare`。**点卡只是选中，可以改选，点 Continue 时才调 `run.applyCard`**（已经这样实现，保持这个行为）。
+   - 重抽：价格 = `rerollBase + rerollInc × run.rerollCount`，南瓜不够就不能点；点了扣南瓜、`run.rerollCount++`、刷新三张并清掉当前选中。
    - 老虎机：价格 = `slotBase + slotInc × run.slotCount`，南瓜够就能拉（选卡前后都能拉，可以拉多次）。三个卷轴滚动 5 把武器的图标，依次停下；结果：三个都不同 → 冒烟、「No luck」；两个相同 → 武器弹出、「+ AXE」；三个相同 → 金光闪屏、「JACKPOT」、给强化版。拿到武器调 `run.giveWeapon(id, enh)`：`duplicate` 且 `drops.refund` → 返还这次的南瓜并提示；`full` → 弹出选择框「替换第 1 栏 / 替换第 2 栏 / 放弃」（`rules.fullSlotsPolicy = 'ask'`），选了调 `run.replaceWeapon(slot, id, enh)`。
    - 右上显示当前南瓜数，花了实时更新。
    - Continue：选了卡且老虎机没在转、没有待选的替换框时才能点。
@@ -192,7 +192,7 @@
 6. 字体：可以换一个免费的手写感英文字体（放 `src/ui/` 里用 CSS `@font-face` 或 Phaser 加载，**只能用本地文件**，不能引外链；需要放字体文件到 `public/` 的话写进报告，由主 agent 放）。
 
 **验收**（浏览器）：
-- [ ] `?room=1&god=1`，控制台 `__dev.run.addPumpkins(20)`，`__dev.killAll()`，走进门：结算界面三张卡、重抽按钮显示「1」南瓜，重抽一次后变「2」；选卡后重抽变灰。
+- [ ] `?room=1&god=1`，控制台 `__dev.run.addPumpkins(20)`，`__dev.killAll()`，走进门：结算界面三张卡、重抽按钮显示「1」南瓜，重抽一次后变「2」；选中一张后还能改选别的，重抽会清掉选中。
 - [ ] 老虎机连拉 10 次以上：三种结果的演出都出现过（三连概率 4%，可以临时在控制台改 `Math.random` 验证）；拿到新武器后 HUD 第 2 栏出现；两栏满后再出新武器弹出替换框，三个选项都能用；对子是已有武器时南瓜返还。
 - [ ] 下一个房间里新武器在 HUD 里、能切换使用（A 没完成时新武器会用长剑的行为，正常）。
 - [ ] 关 god 掉血：血条和数字同步，低于 30% 闪烁；捡心回血。
