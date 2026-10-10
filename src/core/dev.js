@@ -2,10 +2,16 @@
 //   ?room=5   直接从第 5 个房间开始（1～9）
 //   ?god=1    主角不掉血
 //   ?debug=1  显示物理碰撞框
-// 浏览器控制台里可以用 window.__dev：__dev.killAll() 清掉当前房间所有怪，__dev.run 看本局状态，__dev.ctx() 看房间上下文。
-import { CONFIG } from '../config/index.js';
+// 浏览器控制台里可以用 window.__dev：
+//   __dev.killAll()            清掉当前房间所有怪（不掉落）
+//   __dev.spawn('skel', 2)     在当前房间刷 2 只骷髅
+//   __dev.give('axe', true)    拿到强化斧头并切过去（武器栏满了就替换第 2 栏）
+//   __dev.run.addPumpkins(20)  加南瓜
+//   __dev.run / __dev.ctx() / __dev.CONFIG  看本局状态、房间上下文、数值
+import { CONFIG, cells } from '../config/index.js';
 import { run } from './run-state.js';
 import { animKeys } from './assets.js';
+import { spawnEnemy } from './registry.js';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
@@ -26,8 +32,23 @@ export function installDev(game) {
       const ctx = roomScene()?.ctx;
       if (!ctx) return 0;
       let n = 0;
-      for (const e of ctx.enemies.slice()) if (e.alive) { e.die(); n++; }
+      for (const e of ctx.enemies.slice()) if (e.alive) { e.die({ drops: false }); n++; }
       return n;
+    },
+    spawn(type, n = 1) {
+      const scene = roomScene(), ctx = scene?.ctx;
+      if (!ctx) return;
+      for (let i = 0; i < n; i++) {
+        const pos = ctx.room.spawnPoint(ctx.player, cells(3));
+        ctx.enemies.push(spawnEnemy(scene, type, pos.x, pos.y));
+      }
+      scene.cleared = false;
+    },
+    give(id, enh = false) {
+      let r = run.giveWeapon(id, enh);
+      if (r.result === 'full') { run.replaceWeapon(1, id, enh); r = { result: 'replaced', slot: 1 }; }
+      run.setActiveSlot(r.slot);
+      return r;
     },
   };
 }

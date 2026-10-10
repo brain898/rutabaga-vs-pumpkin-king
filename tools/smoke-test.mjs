@@ -167,6 +167,15 @@ try {
   check(room2 === 1, `进入下一个房间（roomIndex = ${room2}）`);
   await shot('08-room2');
 
+  // 武器栏：拿第二把武器、按 1 切回
+  await evalDev(() => window.__dev.give('axe'));
+  await sleep(200);
+  const w1 = await evalDev(() => ({ w: window.__dev.run.weapons.map((x) => x && x.id), a: window.__dev.run.activeSlot }));
+  await page.keyboard.press('1');
+  await sleep(150);
+  const a2 = await evalDev(() => window.__dev.run.activeSlot);
+  check(w1.w[1] === 'axe' && w1.a === 1 && a2 === 0, `武器栏：拿到第二把 ${w1.w.join('/')}，按 1 切回第一栏`);
+
   // 5. 死亡：关掉无敌，血设成 1，站着让怪打
   await evalDev(() => { window.__dev.run.god = false; window.__dev.run.hp = 1; });
   const tDie = Date.now();

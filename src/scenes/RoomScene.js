@@ -44,7 +44,8 @@ export class RoomScene extends Phaser.Scene {
     // 弹道：碰到东西时调用弹道对象上的回调（由发射它的模块挂上去），没挂回调就直接销毁
     P.overlap(groups.playerShots, groups.enemies, (s, eb) => s.onHitEnemy?.(eb.entity));
     P.overlap(groups.playerShots, groups.solids, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
-    P.overlap(groups.playerShots, groups.breakables, (s, z) => s.onHitBreakable?.(z.entity));
+    // 可破坏物：弹道有 onHitBreakable 就交给它（一般是打它一下），没有就当成墙
+    P.overlap(groups.playerShots, groups.breakables, (s, z) => (s.onHitBreakable ? s.onHitBreakable(z.entity) : s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
     P.overlap(player.body, groups.enemyShots, (pb, s) => s.onHitPlayer?.(player));
     P.overlap(groups.enemyShots, groups.solids, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
     P.overlap(groups.enemyShots, groups.breakables, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
