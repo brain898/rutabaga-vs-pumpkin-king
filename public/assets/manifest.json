@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T13:15:40.579Z",
+  "generated": "2026-10-10T13:55:22.508Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -396,6 +396,84 @@
       "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
+    },
+    "hero_attack": {
+      "url": "assets/hero_attack.png",
+      "base": "hero",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        [
+          0.8404,
+          0.355
+        ],
+        [
+          0.4236,
+          0.7674
+        ],
+        [
+          0.1114,
+          0.7039
+        ],
+        [
+          0.8215,
+          0.7024
+        ]
+      ]
+    },
+    "hero_attack_side": {
+      "url": "assets/hero_attack_side.png",
+      "base": "hero",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        [
+          0.1717,
+          0.4128
+        ],
+        [
+          0.8453,
+          0.7896
+        ],
+        [
+          0.7981,
+          0.8689
+        ],
+        [
+          0.3615,
+          0.7352
+        ]
+      ]
+    },
+    "hero_attack_up": {
+      "url": "assets/hero_attack_up.png",
+      "base": "hero",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        [
+          0.1858,
+          0.3111
+        ],
+        [
+          0.8899,
+          0.6306
+        ],
+        [
+          0.9062,
+          0.7246
+        ],
+        [
+          0.1605,
+          0.6286
+        ]
+      ]
     },
     "hero_walk": {
       "url": "assets/hero_walk.png",
