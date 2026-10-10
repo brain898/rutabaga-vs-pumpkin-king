@@ -390,12 +390,77 @@ async function readSheetFrames(file) {
 
 const meanH = (frames) => frames.reduce((s, f) => s + f.height, 0) / frames.length;
 
+// ---------- 攻击帧：手心标记点、按脚对齐 ----------
+// 攻击帧里主角空手握拳，美术在拳心点一个纯洋红色（#FF00FF）小圆点。脚本找到它当作「手的位置」写进清单，
+// 再用周围的颜色把它盖掉。找不到就记 null，游戏里退回代码算的手位置（或 config/anim.js 里手填的坐标）。
+const isMagenta = (d, i) => d[i + 3] > 128 && d[i] > 200 && d[i + 2] > 200 && d[i + 1] < 70;
+
+function findMarker(img) {
+  const { data, width: w, height: h } = img;
+  const seen = new Uint8Array(w * h);
+  let best = null;
+  for (let p = 0; p < w * h; p++) {
+    if (seen[p] || !isMagenta(data, p * 4)) continue;
+    const blob = [], st = [p];
+    seen[p] = 1;
+    while (st.length) {
+      const q = st.pop(); blob.push(q);
+      const x = q % w, y = (q / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy, r = yy * w + xx;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || seen[r] || !isMagenta(data, r * 4)) continue;
+        seen[r] = 1; st.push(r);
+      }
+    }
+    if (!best || blob.length > best.length) best = blob;
+  }
+  if (!best || best.length < 12) return null;
+  let sx = 0, sy = 0;
+  for (const q of best) { sx += q % w; sy += (q / w) | 0; }
+  const cx = sx / best.length, cy = sy / best.length;
+  // 盖掉标记：标记点和它外面一圈偏洋红的过渡色，换成半径 8 像素内非洋红像素的平均色
+  const R = Math.ceil(Math.sqrt(best.length / Math.PI)) + 3;
+  const near = (i) => data[i + 3] > 100 && data[i] > 150 && data[i + 2] > 150 && data[i + 1] < 120;
+  const fix = [];
+  for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(h - 1, Math.ceil(cy + R)); y++)
+    for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(w - 1, Math.ceil(cx + R)); x++)
+      if (near((y * w + x) * 4)) fix.push(y * w + x);
+  for (const q of fix) {
+    const x = q % w, y = (q / w) | 0;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let yy = Math.max(0, y - 8); yy <= Math.min(h - 1, y + 8); yy++)
+      for (let xx = Math.max(0, x - 8); xx <= Math.min(w - 1, x + 8); xx++) {
+        const i = (yy * w + xx) * 4;
+        if (data[i + 3] > 200 && !near(i)) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+      }
+    if (n) { const i = q * 4; data[i] = r / n; data[i + 1] = g / n; data[i + 2] = b / n; }
+  }
+  return { x: cx, y: cy };
+}
+
+/** 脚的水平中心：最下面 15% 行里不透明像素的平均 x（攻击帧手臂伸出去时，包围盒中心会偏，用脚对齐身体才不会左右跳） */
+function footCenterX(img) {
+  const { data, width: w, height: h } = img;
+  let sx = 0, n = 0;
+  for (let y = Math.floor(h * 0.85); y < h; y++) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > 128) { sx += x; n++; }
+  return n ? sx / n : w / 2;
+}
+
+/** 放进画布：脚底在基线上，水平按 centerX（帧内坐标）对齐到画布中线。返回画布和偏移，用来换算标记点 */
+async function placeActorAt(frame, k, size, centerX) {
+  const r = await resizeRGBA(frame, frame.width * k, frame.height * k);
+  const canvas = blank(size, size);
+  const ox = Math.round(size / 2 - centerX * (r.width / frame.width)), oy = Math.round(size * BASELINE - r.height);
+  blit(canvas, r, ox, oy);
+  return { canvas, ox, oy, sx: r.width / frame.width, sy: r.height / frame.height };
+}
+
 async function processAnims() {
   const animByBase = {};
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
   // 文件名 → 完整路径；覆盖子文件夹里的同名文件替换掉动画目录本身的
-  const isSheet = (f) => /_walk(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
+  const isSheet = (f) => /_(walk|attack)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
   const srcOf = new Map();
   for (const dir of [ANIM_DIR, ...ANIM_OVERRIDE_DIRS.map((d) => path.join(ANIM_DIR, d))]) {
     if (!fs.existsSync(dir)) continue;
@@ -408,11 +473,20 @@ async function processAnims() {
   const byActor = new Map();
   for (const f of files) {
     const animKey = f.replace(/_sheet\.png$/i, '');
-    const actor = ACTORS.filter((a) => animKey.startsWith(a.key + '_walk')).sort((a, b) => b.key.length - a.key.length)[0];
+    const kind = /_attack(_|$)/.test(animKey) ? 'attack' : 'walk';
+    const actor = ACTORS.filter((a) => animKey.startsWith(`${a.key}_${kind}`)).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
     const main = await readSheetFrames(srcOf.get(f));
     if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
-    // 帧序：老的 2×2 四帧 = 抬左脚、落地、抬右脚、落地（站立帧 1，最高帧 0）；
+    const rel = (k) => path.relative(ANIM_DIR, srcOf.get(k));
+    if (!byActor.has(actor)) byActor.set(actor, []);
+    if (kind === 'attack') {
+      // 攻击帧：蓄力、挥出、挥过头、收势；第 4 帧接近站姿，用它定大小
+      const hands = main.map((fr) => findMarker(fr));
+      byActor.get(actor).push({ kind, animKey, frames: main, hands, src: rel(f) });
+      continue;
+    }
+    // 走路帧序：老的 2×2 四帧 = 抬左脚、落地、抬右脚、落地（站立帧 1，最高帧 0）；
     // 新的 4×2 八帧 = 左脚着地、下蹲、右脚抬起、最高、右脚着地、下蹲、左脚抬起、最高（站立帧 0，最高帧 3）
     let idleFrame = main.length === 4 ? 1 : 0, liftFrame = main.length === 4 ? 0 : 3;
     let frames = main;
@@ -422,12 +496,10 @@ async function processAnims() {
       if (tween && tween.length === main.length) { frames = main.flatMap((fr, i) => [fr, tween[i]]); idleFrame *= 2; liftFrame *= 2; }
       else console.warn(`  ${f2}：帧数和主图不一致或有空白格子，忽略补间帧`);
     }
-    if (!byActor.has(actor)) byActor.set(actor, []);
-    const rel = (k) => path.relative(ANIM_DIR, srcOf.get(k));
-    byActor.get(actor).push({ animKey, frames, idleFrame, liftFrame, src: rel(f) + (frames.length > main.length ? ' + ' + rel(f2) : '') });
+    byActor.get(actor).push({ kind, animKey, frames, idleFrame, liftFrame, src: rel(f) + (frames.length > main.length ? ' + ' + rel(f2) : '') });
   }
 
-  // 2. 每个角色定一个基准高度，所有方向的走路帧都缩放到这个高度
+  // 2. 每个角色定一个基准高度，所有方向的走路帧、攻击帧都缩放到这个高度
   for (const [actor, list] of byActor) {
     const size = actor.size;
     const down = list.find((s) => s.animKey === actor.key + '_walk');
@@ -440,13 +512,28 @@ async function processAnims() {
     }
     for (const s of list) {
       const n = s.frames.length;
-      const k = Math.min(actorScale(s.frames, size), refH / meanH(s.frames));
       const strip = blank(size * n, size);
-      for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
+      const entry = { url: 'assets/' + s.animKey + '.png', base: actor.key, kind: s.kind, frameWidth: size, frameHeight: size, frames: n };
+      if (s.kind === 'attack') {
+        const k = Math.min(actorScale(s.frames, size), refH / s.frames[n - 1].height);
+        entry.hands = [];
+        for (let i = 0; i < n; i++) {
+          const fr = s.frames[i], placed = await placeActorAt(fr, k, size, footCenterX(fr));
+          blit(strip, placed.canvas, i * size, 0);
+          const m = s.hands[i];
+          entry.hands.push(m ? [+((placed.ox + m.x * placed.sx) / size).toFixed(4), +((placed.oy + m.y * placed.sy) / size).toFixed(4)] : null);
+        }
+        const found = entry.hands.filter(Boolean).length;
+        console.log(`  动画 ${s.animKey}：${n} 帧攻击，手心标记找到 ${found}/${n}，来自 ${s.src}`);
+      } else {
+        const k = Math.min(actorScale(s.frames, size), refH / meanH(s.frames));
+        for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
+        Object.assign(entry, { fps: n * ANIM_FPS_PER_FRAME, idleFrame: s.idleFrame, liftFrame: s.liftFrame });
+        console.log(`  动画 ${s.animKey}：${n} 帧，来自 ${s.src}`);
+      }
       const file = await writePNG(strip, s.animKey + '.png');
       totalBytes += fs.statSync(file).size;
-      manifest.anims[s.animKey] = { url: 'assets/' + s.animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: n, fps: n * ANIM_FPS_PER_FRAME, idleFrame: s.idleFrame, liftFrame: s.liftFrame };
-      console.log(`  动画 ${s.animKey}：${n} 帧，来自 ${s.src}`);
+      manifest.anims[s.animKey] = entry;
     }
     // 正面走路决定站立单图的大小
     if (down) animByBase[actor.key] = { meanHeight: refH };

@@ -21,7 +21,7 @@ class Sword {
     this.texture = `weapon_${o.id}${o.enh ? '_plus' : ''}`;
     this.cd = 0;
     /** 手上武器的姿势（见 entities/player.js 的 REST_POSE） */
-    this.pose = { ...REST_POSE, aim: null, trail: false };
+    this.pose = { ...REST_POSE, aim: null, trail: false, frame: null };
     this.chain = null;
   }
 
@@ -41,15 +41,16 @@ class Sword {
     this.chain = scene.tweens.chain({
       targets: pose,
       tweens: [
-        { off: -(half + 0.45), reach: 0.85, duration: T_WINDUP, ease: 'Quad.Out' },
+        // frame：主角有攻击帧时显示第几帧（0 蓄力、1 挥出、2 挥过头、3 收势）
+        { off: -(half + 0.45), reach: 0.85, duration: T_WINDUP, ease: 'Quad.Out', onStart: () => { pose.frame = 0; } },
         {
           off: half + 0.35, reach: 1.3, duration: T_SWING, ease: 'Quad.In',
-          onStart: () => { pose.trail = true; this.strike(aim); },
+          onStart: () => { pose.frame = 1; pose.trail = true; this.strike(aim); },
         },
-        { off: half + 0.35, duration: T_HOLD, onComplete: () => { pose.trail = false; } },
+        { off: half + 0.35, duration: T_HOLD, onStart: () => { pose.frame = 2; }, onComplete: () => { pose.trail = false; } },
         {
           off: REST_POSE.off, reach: REST_POSE.reach, duration: T_RECOVER, ease: 'Quad.Out',
-          onComplete: () => { pose.aim = null; },
+          onStart: () => { pose.frame = 3; }, onComplete: () => { pose.aim = null; pose.frame = null; },
         },
       ],
     });
@@ -79,7 +80,7 @@ class Sword {
 
   onUnequip() {
     this.chain?.stop();
-    Object.assign(this.pose, REST_POSE, { aim: null, trail: false });
+    Object.assign(this.pose, REST_POSE, { aim: null, trail: false, frame: null });
   }
 
   destroy() {

@@ -106,6 +106,8 @@ export class Player {
     const faceAim = this.aimFaceT > 0 || m === 0;
     const dirX = faceAim ? Math.cos(this.aim) : mx, dirY = faceAim ? Math.sin(this.aim) : my;
     if (Math.abs(dirX) > 0.01) this.faceX = Math.sign(dirX);
+    // 武器挥砍时告诉画面显示第几个攻击帧（有攻击动画才生效）
+    this.view.attackFrame = w?.pose?.frame ?? null;
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
@@ -129,10 +131,11 @@ export class Player {
     const aim = pose.aim ?? this.aim;
     const side = Math.cos(aim) < 0 ? -1 : 1;
     const a = aim + (pose.off ?? REST_POSE.off) * side + (w.swing || 0);
-    // 手绕着肩膀转：肩膀在身体中心偏上，手伸出 reach 倍半径（竖直方向压扁一点，配合俯视角）
+    // 手的位置：有攻击帧且标了手心，就对准画里的手；否则手绕着肩膀转（肩膀在身体中心偏上，伸出 reach 倍半径）
+    const hand = this.view.handPoint();
     const r = this.radius * (pose.reach ?? REST_POSE.reach);
-    const hx = this.x + this.view.fxOffX + Math.cos(a) * r;
-    const hy = this.y - this.radius * 0.7 + this.view.fxOffY + Math.sin(a) * r * 0.75;
+    const hx = hand ? hand.x : this.x + this.view.fxOffX + Math.cos(a) * r;
+    const hy = hand ? hand.y : this.y - this.radius * 0.7 + this.view.fxOffY + Math.sin(a) * r * 0.75;
     s.setVisible(true).setPosition(hx, hy).setRotation(a);
     s.setFlipY(side < 0); // 朝左时上下翻转，刃不会倒过来；整次挥砍按出手时的方向，不中途翻
     // 武器朝上时在身体后面，朝下时在前面

@@ -62,6 +62,19 @@ export function walkAnim(baseKey, variant = '', dir = 'down') {
   return null;
 }
 
+/**
+ * 角色的攻击动画 key（挥砍四帧：蓄力、挥出、挥过头、收势）。dir 同 walkAnim；缺方向时退回正面；没有返回 null。
+ */
+export function attackAnim(baseKey, dir = 'down') {
+  for (const k of [`${baseKey}_attack${dir && dir !== 'down' ? '_' + dir : ''}`, `${baseKey}_attack`]) if (manifest.anims[k]) return k;
+  return null;
+}
+
+/** 攻击帧第 i 帧的手心位置（帧内 0～1 坐标）：优先 config/anim.js 的 attackHands 手填值，其次脚本从洋红标记点读出的值；都没有返回 null */
+export function attackHand(key, i) {
+  return CONFIG.anim.attackHands?.[key]?.[i] || manifest.anims[key]?.hands?.[i] || null;
+}
+
 /** 动画的清单信息 { frames, fps, idleFrame, liftFrame, ... } */
 export function animInfo(key) { return manifest.anims[key] || null; }
 

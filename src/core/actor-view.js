@@ -4,7 +4,7 @@
 // 播走路动画时，代码再叠一层和帧同步的起伏、摇摆、落地压扁，并按移动速度调播放快慢。
 import Phaser from 'phaser';
 import { cells, CONFIG } from '../config/index.js';
-import { tex, imageInfo, walkAnim, animInfo } from './assets.js';
+import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand } from './assets.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
 
@@ -37,6 +37,8 @@ export class ActorView {
     this.jitter = 0;
     /** 当前方向：'down' 正面 / 'up' 背面 / 'side' 侧面（朝左时镜像） */
     this.dir = 'down';
+    /** 攻击帧：null = 不在攻击；0～3 = 显示攻击动画的第几帧（由武器的 pose.frame 驱动） */
+    this.attackFrame = null;
   }
 
   /** 换立绘（例如南瓜王进二阶段），走路动画跟着换 */
@@ -71,8 +73,17 @@ export class ActorView {
     this.updateDir(s.dirX || 0, s.dirY || 0);
     let sx = 1, sy = 1, oy = 0, rot = 0;
     const walkKey = this.walkKey;
+    const atkKey = this.attackFrame != null ? attackAnim(this.baseKey, this.dir) : null;
     if (this.lying) {
       // 躺下后不动
+    } else if (atkKey) {
+      // 攻击帧优先于走路和站立：停掉走路动画，直接显示那一帧（攻击时移动照常，身体保持攻击姿势）
+      const a = this.sprite.anims;
+      if (a.isPlaying) a.stop();
+      this.walkU = null;
+      this.walkInfo = null;
+      const f = Math.min(this.attackFrame, animInfo(atkKey).frames - 1);
+      if (this.sprite.texture.key !== atkKey || this.sprite.frame.name !== f) this.sprite.setTexture(atkKey, f);
     } else if (s.moving && walkKey) {
       const anims = this.sprite.anims, info = animInfo(walkKey);
       const A = CONFIG.anim, n = info.frames;
@@ -117,6 +128,21 @@ export class ActorView {
     this.sprite.setDepth(y);
     if (this.shadow) this.shadow.setPosition(x, y);
     if (this.flashUntil && this.scene.time.now >= this.flashUntil) { this.flashUntil = 0; this._applyTint(); }
+  }
+
+  /**
+   * 当前攻击帧里手心在世界坐标的位置（武器握把对准这里）。不在攻击、没有攻击动画或这一帧没有手心数据时返回 null。
+   * 调用前先 update（要用这一帧的位置、缩放、翻转）。
+   */
+  handPoint() {
+    const key = this.sprite.texture.key, info = animInfo(key);
+    if (this.attackFrame == null || !info || info.kind !== 'attack') return null;
+    const h = attackHand(key, this.sprite.frame.name);
+    if (!h) return null;
+    const s = this.sprite, flip = s.flipX ? -1 : 1;
+    const lx = (h[0] - s.originX) * s.frame.width * s.scaleX * flip, ly = (h[1] - s.originY) * s.frame.height * s.scaleY;
+    const c = Math.cos(s.rotation), sn = Math.sin(s.rotation);
+    return { x: s.x + lx * c - ly * sn, y: s.y + lx * sn + ly * c };
   }
 
   /** 按朝向向量选方向：明显横着走用侧面，明显竖着走用正面/背面，斜着走保持当前方向（避免来回闪） */
