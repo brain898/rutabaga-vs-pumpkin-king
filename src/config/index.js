@@ -8,6 +8,7 @@ import { DROPS, CARDS, CARD_STATS } from './economy.js';
 import { LEVELS, DIFFICULTY } from './levels.js';
 import { RULES } from './rules.js';
 import { ROOM, OBSTACLES, LAYOUTS, BOSS_LAYOUT } from './room.js';
+import { ANIM } from './anim.js';
 import { parseTunerText, applyTuner } from './tuner.js';
 import { TUNER_TEXT } from './tuner-paste.js';
 
@@ -29,6 +30,7 @@ export const CONFIG = {
   bossLayout: BOSS_LAYOUT,
   display: { player: PLAYER_DISPLAY, weapons: WEAPON_DISPLAY, monsters: MONSTER_DISPLAY, boss: BOSS_DISPLAY },
   cardStats: CARD_STATS,
+  anim: ANIM,
   weaponIds: WEAPON_IDS,
 };
 

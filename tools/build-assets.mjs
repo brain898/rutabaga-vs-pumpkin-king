@@ -74,7 +74,7 @@ const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
 ];
 
-const ANIM_FPS_PER_FRAME = 2.5; // 帧率 = 帧数 × 2.5：4 帧 10 fps，8 帧 20 fps，一个走路循环 0.4 秒（再按移速调快慢）
+const ANIM_FPS_PER_FRAME = 1.5; // 清单里写的参考帧率；游戏实际帧率以 src/config/anim.js 为准
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
 
 // ---------- 图像工具（RGBA raw buffer） ----------

@@ -1,5 +1,6 @@
 // 素材加载：按 public/assets/manifest.json 加载（由 tools/build-assets.mjs 生成）。
 // 清单里有什么就加载什么；代码里引用了清单里没有的 key，会自动换成一个占位图，不会崩。
+import { CONFIG } from '../config/index.js';
 
 let manifest = { images: {}, anims: {} };
 const MISSING = '__missing';
@@ -16,11 +17,18 @@ export function loadManifestAndAssets(scene) {
   });
 }
 
+/** 走路动画的基础帧率：按帧数读 CONFIG.anim.fps，网址参数 ?walkfps=N 可以临时覆盖 8 帧动画的帧率 */
+function walkFps(frames) {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('walkfps') : null;
+  if (q && frames >= 8) return Math.max(1, +q);
+  return CONFIG.anim.fps[frames] ?? frames * 1.5;
+}
+
 /** 第二步：在 Boot 场景 create 里调用，注册动画和占位图 */
 export function registerAnims(scene) {
   for (const [k, v] of Object.entries(manifest.anims)) {
     if (scene.anims.exists(k)) continue;
-    scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: v.frames - 1 }), frameRate: v.fps, repeat: -1 });
+    scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: v.frames - 1 }), frameRate: walkFps(v.frames), repeat: -1 });
   }
   if (!scene.textures.exists(MISSING)) {
     const g = scene.make.graphics({ x: 0, y: 0 }, false);

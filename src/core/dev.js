@@ -7,6 +7,7 @@
 //   __dev.spawn('skel', 2)     在当前房间刷 2 只骷髅
 //   __dev.give('axe', true)    拿到强化斧头并切过去（武器栏满了就替换第 2 栏）
 //   __dev.run.addPumpkins(20)  加南瓜
+//   __dev.walkFps(10)          实时改 8 帧走路动画的帧率（试手感用，刷新后恢复 config/anim.js 的值）
 //   __dev.run / __dev.ctx() / __dev.CONFIG  看本局状态、房间上下文、数值
 import { CONFIG, cells } from '../config/index.js';
 import { run } from './run-state.js';
@@ -43,6 +44,14 @@ export function installDev(game) {
         ctx.enemies.push(spawnEnemy(scene, type, pos.x, pos.y));
       }
       scene.cleared = false;
+    },
+    walkFps(fps, frames = 8) {
+      CONFIG.anim.fps[frames] = fps;
+      for (const k of animKeys()) {
+        const a = game.anims.get(k);
+        if (a && a.frames.length === frames) { a.frameRate = fps; a.msPerFrame = 1000 / fps; }
+      }
+      return `${frames} 帧动画改成 ${fps} fps（一个循环 ${(frames / fps).toFixed(2)} 秒）`;
     },
     give(id, enh = false) {
       let r = run.giveWeapon(id, enh);

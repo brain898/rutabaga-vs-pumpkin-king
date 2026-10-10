@@ -3,14 +3,12 @@
 // 方向：按移动方向选正面（_walk）、背面（_walk_up）、侧面（_walk_side，朝左镜像），缺哪个方向就用正面。
 // 播走路动画时，代码再叠一层和帧同步的起伏、摇摆、落地压扁，并按移动速度调播放快慢。
 import Phaser from 'phaser';
-import { cells } from '../config/index.js';
+import { cells, CONFIG } from '../config/index.js';
 import { tex, imageInfo, walkAnim, animInfo } from './assets.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
 
-/** 走路动画按移动速度变快变慢：3 格/秒时原速，限制在 0.85～1.35 倍 */
-const WALK_REF_SPEED = 3;
-/** 叠加动作的幅度：起伏（画布边长的比例）、摇摆（弧度，约 3°）、落地压扁 */
+/** 叠加动作的幅度：起伏（画布边长的比例）、摇摆（弧度，约 3°）、落地压扁。强度按帧数乘 CONFIG.anim.overlay */
 const WALK_BOB = 0.035, WALK_SWAY = 0.055, WALK_SQUASH = 0.05;
 
 export class ActorView {
@@ -75,7 +73,8 @@ export class ActorView {
       // 躺下后不动
     } else if (s.moving && walkKey) {
       const anims = this.sprite.anims, info = animInfo(walkKey);
-      const n = info.frames, rate = s.speed ? Phaser.Math.Clamp(s.speed / WALK_REF_SPEED, 0.85, 1.35) : 1;
+      const A = CONFIG.anim, n = info.frames;
+      const rate = s.speed ? Phaser.Math.Clamp(s.speed / A.refSpeed, A.rateMin, A.rateMax) : 1;
       if (anims.currentAnim?.key !== walkKey || !anims.isPlaying) {
         // 换方向时接着当前步伐的相位播，不从头开始
         const prev = this.walkInfo;
@@ -86,15 +85,15 @@ export class ActorView {
         this.sprite.play({ key: walkKey, startFrame: Math.floor(this.walkU) % n });
       }
       anims.timeScale = rate;
-      this.walkU += dt * rate * info.fps;
+      this.walkU += dt * rate * anims.currentAnim.frameRate;
       // 叠加和帧同步的起伏（抬脚最高的帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动。
-      // 8 帧以上的动画本身画了起伏，代码叠加的幅度减半
-      const amp = n > 4 ? 0.5 : 1;
+      // 强度见 CONFIG.anim.overlay（8 帧动画本身画了起伏，默认不叠加）
+      const amp = A.overlay[n] ?? (n > 4 ? 0 : 1);
       const lift = 0.5 + 0.5 * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / (n / 2));
       oy = -lift * this.canvasPx * WALK_BOB * amp;
       sy = 1 - WALK_SQUASH * amp * (1 - lift) + 0.02 * amp * lift;
       sx = 1 + WALK_SQUASH * 0.6 * amp * (1 - lift);
-      rot = WALK_SWAY * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / n) * this.facing;
+      rot = WALK_SWAY * amp * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / n) * this.facing;
     } else if (s.moving) {
       // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆
       const h = Math.abs(Math.sin(this.t * Math.PI * 4));

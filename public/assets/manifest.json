@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T12:46:47.252Z",
+  "generated": "2026-10-10T12:54:45.905Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -326,7 +326,7 @@
       "frameWidth": 640,
       "frameHeight": 640,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -336,7 +336,7 @@
       "frameWidth": 640,
       "frameHeight": 640,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -346,7 +346,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -356,7 +356,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -366,7 +366,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -376,7 +376,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -386,7 +386,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 10,
+      "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
     },
@@ -396,7 +396,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 8,
-      "fps": 20,
+      "fps": 12,
       "idleFrame": 0,
       "liftFrame": 3
     },
@@ -406,7 +406,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 8,
-      "fps": 20,
+      "fps": 12,
       "idleFrame": 0,
       "liftFrame": 3
     },
@@ -416,7 +416,7 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 8,
-      "fps": 20,
+      "fps": 12,
       "idleFrame": 0,
       "liftFrame": 3
     }
