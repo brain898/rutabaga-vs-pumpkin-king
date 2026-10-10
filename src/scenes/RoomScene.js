@@ -8,11 +8,13 @@ import { spawnEnemy } from '../core/registry.js';
 import { buildRoom } from '../room/index.js';
 import { Player } from '../entities/player.js';
 import { createHud } from '../ui/index.js';
+import { setupCamera } from '../core/screen.js';
 
 export class RoomScene extends Phaser.Scene {
   constructor() { super('Room'); }
 
   create() {
+    setupCamera(this);
     const info = run.roomInfo;
     this.hitstop = 0;
     this.cleared = false;

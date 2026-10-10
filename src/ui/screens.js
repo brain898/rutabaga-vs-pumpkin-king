@@ -7,8 +7,9 @@ import { text, button, COLORS } from './style.js';
 export function buildTitle(scene, { onStart }) {
   scene.add.image(480, 320, tex(scene, 'ground_level1')).setDisplaySize(960, 640).setTint(0x7a6a80);
   scene.add.rectangle(480, 320, 960, 640, 0x120d0a, 0.45);
-  const hero = scene.add.image(480, 300, tex(scene, 'hero'));
-  hero.setScale(200 / (imageInfo('hero')?.h || hero.height));
+  const heroKey = tex(scene, 'hero_big', 'hero');
+  const hero = scene.add.image(480, 300, heroKey);
+  hero.setScale(200 / (imageInfo(heroKey)?.h || hero.height));
   scene.tweens.add({ targets: hero, y: 290, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   text(scene, 480, 80, 'RUTABAGA', 64, COLORS.gold);
   text(scene, 480, 135, 'vs. the Pumpkin King', 28, COLORS.orange);

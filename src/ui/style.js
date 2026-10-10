@@ -1,4 +1,6 @@
 // UI 公共样式和小工具。负责人：子 agent E。
+import { RENDER_SCALE } from '../core/screen.js';
+
 export const FONT = 'Trebuchet MS, Verdana, sans-serif';
 
 export const COLORS = {
@@ -17,6 +19,7 @@ export function text(scene, x, y, str, size = 20, color = COLORS.text, o = {}) {
     fontFamily: FONT, fontSize: size + 'px', color, stroke: COLORS.ink, strokeThickness: Math.max(3, size / 6),
     fontStyle: o.bold === false ? 'normal' : 'bold', align: o.align || 'center',
     wordWrap: o.wrap ? { width: o.wrap } : undefined,
+    resolution: RENDER_SCALE,
   }).setOrigin(o.ox ?? 0.5, o.oy ?? 0.5);
 }
 

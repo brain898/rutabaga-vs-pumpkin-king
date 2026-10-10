@@ -1,9 +1,16 @@
 // 角色的画面部分（和物理碰撞体分开）：立绘、脚下阴影、走路动画或弹跳、呼吸、翻转、闪白、挤压拉伸。
 // 动画回退规则：清单里有 `${texture}_walk` 就在移动时播放走路动画；没有就用单图 + 代码上下弹跳。站着不动都是单图 + 轻微呼吸缩放。
+// 播走路动画时，代码再叠一层和帧同步的起伏、摇摆、落地压扁，并按移动速度调播放快慢。
+import Phaser from 'phaser';
 import { cells } from '../config/index.js';
 import { tex, imageInfo, walkAnim } from './assets.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
+
+/** 走路动画按移动速度变快变慢：3 格/秒时原速，限制在 0.85～1.35 倍 */
+const WALK_REF_SPEED = 3;
+/** 叠加动作的幅度：起伏（画布边长的比例）、摇摆（弧度，约 3°）、落地压扁 */
+const WALK_BOB = 0.035, WALK_SWAY = 0.055, WALK_SQUASH = 0.05;
 
 export class ActorView {
   /**
@@ -48,23 +55,37 @@ export class ActorView {
   /**
    * 每帧调用。x, y = 脚底位置（像素）。
    * @param {number} dt 秒
-   * @param {{ moving?: boolean, faceX?: number }} s faceX：水平朝向（<0 朝左，>0 朝右，0 不变）
+   * @param {{ moving?: boolean, faceX?: number, speed?: number }} s
+   *   faceX：水平朝向（<0 朝左，>0 朝右，0 不变）；speed：移动速度（格/秒），走路动画按它调快慢
    */
   update(x, y, dt, s = {}) {
     this.t += dt;
     if (s.faceX) this.facing = s.faceX < 0 ? -1 : 1;
-    let sx = 1, sy = 1, oy = 0;
+    let sx = 1, sy = 1, oy = 0, rot = 0;
     if (this.lying) {
       // 躺下后不动
     } else if (s.moving) {
       if (this.walkKey) {
-        if (this.sprite.anims.currentAnim?.key !== this.walkKey || !this.sprite.anims.isPlaying) this.sprite.play(this.walkKey);
+        const anims = this.sprite.anims;
+        if (anims.currentAnim?.key !== this.walkKey || !anims.isPlaying) { this.sprite.play(this.walkKey); this.walkT = 0; }
+        const rate = s.speed ? Phaser.Math.Clamp(s.speed / WALK_REF_SPEED, 0.85, 1.35) : 1;
+        anims.timeScale = rate;
+        this.walkT += dt * rate;
+        // u = 正在播第几帧（连续值）。一个循环两步：前半抬左脚、落地，后半抬右脚、落地。
+        // 叠加和帧同步的起伏（抬脚帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动
+        const n = anims.currentAnim.frames.length, u = this.walkT * anims.currentAnim.frameRate;
+        const lift = 0.5 + 0.5 * Math.cos((2 * Math.PI * (u - 0.5)) / (n / 2));
+        oy = -lift * this.canvasPx * WALK_BOB;
+        sy = 1 - WALK_SQUASH * (1 - lift) + 0.02 * lift;
+        sx = 1 + WALK_SQUASH * 0.6 * (1 - lift);
+        rot = WALK_SWAY * Math.cos((2 * Math.PI * (u - 0.5)) / n) * this.facing;
       } else {
-        // 没有走路动画：上下弹跳，落地时压扁一点
+        // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆
         const h = Math.abs(Math.sin(this.t * Math.PI * 4));
         oy = -h * this.canvasPx * 0.07;
         sy = 0.94 + 0.08 * h;
         sx = 1.04 - 0.05 * h;
+        rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
       }
     } else {
       if (this.sprite.anims.isPlaying) { this.sprite.anims.stop(); this.sprite.setTexture(this.texKey); }
@@ -76,6 +97,7 @@ export class ActorView {
     const jx = this.jitter ? (Math.random() - 0.5) * 2 * this.jitter : 0;
     this.sprite.setPosition(x + jx, y + oy);
     this.sprite.setScale(this.baseScale * sx * this.fxScaleX, this.baseScale * sy * this.fxScaleY);
+    if (!this.lying) this.sprite.setRotation(rot);
     this.sprite.setDepth(y);
     if (this.shadow) this.shadow.setPosition(x, y);
     if (this.flashUntil && this.scene.time.now >= this.flashUntil) { this.flashUntil = 0; this._applyTint(); }

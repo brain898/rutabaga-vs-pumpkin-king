@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T10:19:14.917Z",
+  "generated": "2026-10-10T10:45:47.500Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -52,30 +52,36 @@
     "boss_phase1": {
       "url": "assets/boss_phase1.png",
       "kind": "actor",
-      "w": 512,
-      "h": 512,
+      "w": 640,
+      "h": 640,
       "originX": 0.5,
       "originY": 0.97
     },
     "boss_phase2": {
       "url": "assets/boss_phase2.png",
       "kind": "actor",
-      "w": 512,
-      "h": 512,
+      "w": 640,
+      "h": 640,
       "originX": 0.5,
       "originY": 0.97
+    },
+    "hero_big": {
+      "url": "assets/hero_big.png",
+      "kind": "item",
+      "w": 407,
+      "h": 512
     },
     "gate_closed": {
       "url": "assets/gate_closed.png",
       "kind": "item",
-      "w": 256,
-      "h": 158
+      "w": 384,
+      "h": 237
     },
     "gate_open": {
       "url": "assets/gate_open.png",
       "kind": "item",
-      "w": 256,
-      "h": 165
+      "w": 384,
+      "h": 248
     },
     "proj_bone": {
       "url": "assets/proj_bone.png",
@@ -92,20 +98,20 @@
     "card_common": {
       "url": "assets/card_common.png",
       "kind": "item",
-      "w": 269,
-      "h": 384
+      "w": 538,
+      "h": 768
     },
     "card_rare": {
       "url": "assets/card_rare.png",
       "kind": "item",
-      "w": 266,
-      "h": 384
+      "w": 532,
+      "h": 768
     },
     "slot_machine": {
       "url": "assets/slot_machine.png",
       "kind": "item",
-      "w": 361,
-      "h": 512
+      "w": 542,
+      "h": 768
     },
     "weapon_sword_plus": {
       "url": "assets/weapon_sword_plus.png",
@@ -206,86 +212,86 @@
     "obs_boulder": {
       "url": "assets/obs_boulder.png",
       "kind": "item",
-      "w": 192,
-      "h": 185
+      "w": 320,
+      "h": 309
     },
     "obs_stump": {
       "url": "assets/obs_stump.png",
       "kind": "item",
-      "w": 192,
-      "h": 169
+      "w": 320,
+      "h": 282
     },
     "obs_wall": {
       "url": "assets/obs_wall.png",
       "kind": "item",
-      "w": 192,
-      "h": 144
+      "w": 320,
+      "h": 240
     },
     "obs_hay": {
       "url": "assets/obs_hay.png",
       "kind": "item",
-      "w": 192,
-      "h": 181
+      "w": 320,
+      "h": 302
     },
     "obs_crate": {
       "url": "assets/obs_crate.png",
       "kind": "item",
-      "w": 172,
-      "h": 192
+      "w": 286,
+      "h": 320
     },
     "obs_basket": {
       "url": "assets/obs_basket.png",
       "kind": "item",
-      "w": 176,
-      "h": 192
+      "w": 294,
+      "h": 320
     },
     "obs_scarecrow": {
       "url": "assets/obs_scarecrow.png",
       "kind": "item",
-      "w": 117,
-      "h": 192
+      "w": 195,
+      "h": 320
     },
     "pickup_pumpkin": {
       "url": "assets/pickup_pumpkin.png",
       "kind": "item",
-      "w": 96,
-      "h": 93
+      "w": 128,
+      "h": 124
     },
     "pickup_heart": {
       "url": "assets/pickup_heart.png",
       "kind": "item",
-      "w": 96,
-      "h": 81
+      "w": 128,
+      "h": 108
     },
     "icon_hp": {
       "url": "assets/icon_hp.png",
       "kind": "item",
-      "w": 128,
-      "h": 110
+      "w": 192,
+      "h": 164
     },
     "icon_crit": {
       "url": "assets/icon_crit.png",
       "kind": "item",
-      "w": 119,
-      "h": 128
+      "w": 178,
+      "h": 192
     },
     "icon_spd": {
       "url": "assets/icon_spd.png",
       "kind": "item",
-      "w": 128,
-      "h": 114
+      "w": 192,
+      "h": 171
     },
     "icon_atk": {
       "url": "assets/icon_atk.png",
       "kind": "item",
-      "w": 128,
-      "h": 112
+      "w": 192,
+      "h": 168
     },
     "icon_aspd": {
       "url": "assets/icon_aspd.png",
       "kind": "item",
-      "w": 82,
-      "h": 128
+      "w": 123,
+      "h": 192
     },
     "ui_hpbar": {
       "url": "assets/ui_hpbar.png",
@@ -308,8 +314,8 @@
     "ground_level1": {
       "url": "assets/ground_level1.jpg",
       "kind": "ground",
-      "w": 1152,
-      "h": 768,
+      "w": 1536,
+      "h": 1024,
       "source": "ground_level1_clean.png"
     }
   },
@@ -317,16 +323,16 @@
     "boss_phase1_walk": {
       "url": "assets/boss_phase1_walk.png",
       "base": "boss_phase1",
-      "frameWidth": 512,
-      "frameHeight": 512,
+      "frameWidth": 640,
+      "frameHeight": 640,
       "frames": 4,
       "fps": 8
     },
     "boss_phase2_walk": {
       "url": "assets/boss_phase2_walk.png",
       "base": "boss_phase2",
-      "frameWidth": 512,
-      "frameHeight": 512,
+      "frameWidth": 640,
+      "frameHeight": 640,
       "frames": 4,
       "fps": 8
     },

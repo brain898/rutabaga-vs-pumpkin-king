@@ -4,6 +4,7 @@ import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
 import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
+import { setupCamera, RENDER_SCALE } from '../core/screen.js';
 import { buildTitle, buildReward, buildGameOver, buildVictory } from '../ui/index.js';
 
 /** 开新的一局 */
@@ -18,7 +19,8 @@ function startRun(scene, roomIndex = 0) {
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
   preload() {
-    const t = this.add.text(480, 320, 'Loading…', { fontFamily: 'sans-serif', fontSize: '20px', color: '#f3e9dc' }).setOrigin(0.5);
+    setupCamera(this);
+    const t = this.add.text(480, 320, 'Loading…', { fontFamily: 'sans-serif', fontSize: '20px', color: '#f3e9dc', resolution: RENDER_SCALE }).setOrigin(0.5);
     this.load.on('progress', (v) => t.setText(`Loading… ${Math.round(v * 100)}%`));
     loadManifestAndAssets(this);
   }
@@ -31,12 +33,16 @@ export class BootScene extends Phaser.Scene {
 
 export class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
-  create() { buildTitle(this, { onStart: () => startRun(this) }); }
+  create() {
+    setupCamera(this);
+    buildTitle(this, { onStart: () => startRun(this) });
+  }
 }
 
 export class RewardScene extends Phaser.Scene {
   constructor() { super('Reward'); }
   create() {
+    setupCamera(this);
     // Boss 房没有结算（rules.rewardAfterBoss），RoomScene 已直接进通关
     buildReward(this, {
       onContinue: () => {
@@ -50,6 +56,7 @@ export class RewardScene extends Phaser.Scene {
 export class GameOverScene extends Phaser.Scene {
   constructor() { super('GameOver'); }
   create() {
+    setupCamera(this);
     buildGameOver(this, {
       stats: { room: run.roomIndex + 1, kills: run.stats.kills },
       onBack: () => this.scene.start('Title'),
@@ -59,5 +66,8 @@ export class GameOverScene extends Phaser.Scene {
 
 export class VictoryScene extends Phaser.Scene {
   constructor() { super('Victory'); }
-  create() { buildVictory(this, { onBack: () => this.scene.start('Title') }); }
+  create() {
+    setupCamera(this);
+    buildVictory(this, { onBack: () => this.scene.start('Title') });
+  }
 }

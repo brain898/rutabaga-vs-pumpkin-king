@@ -15,7 +15,7 @@ const BOSS_IN = { x0: 0.197, x1: 0.93, y0: 0.43, y1: 0.745 };
 
 export function createHud(scene) {
   const D = DEPTH.hud;
-  const add = (o) => o.setScrollFactor(0).setDepth(D);
+  const add = (o) => o.setDepth(D); // 摄像机不卷屏，不用 scrollFactor 0（摄像机放大时设 0 反而会错位）
 
   // 血条
   const hpW = 250;

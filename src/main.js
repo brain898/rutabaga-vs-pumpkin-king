@@ -1,6 +1,6 @@
 // 入口（公共文件）。注册各模块、创建游戏。
 import Phaser from 'phaser';
-import { GAME_W, GAME_H } from './config/index.js';
+import { GAME_W, GAME_H, RENDER_SCALE } from './config/index.js';
 import './weapons/index.js';
 import './enemies/index.js';
 import './boss/index.js';
@@ -11,8 +11,8 @@ import { DEV, installDev } from './core/dev.js';
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: GAME_W,
-  height: GAME_H,
+  width: GAME_W * RENDER_SCALE,  // 按 2 倍渲染，逻辑坐标仍是 960×640（见 core/screen.js）
+  height: GAME_H * RENDER_SCALE,
   backgroundColor: '#120d0a',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { debug: DEV.debug } },

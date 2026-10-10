@@ -22,6 +22,7 @@ const animDirArg = args.indexOf('--anim-dir');
 const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg + 1]) : DEFAULT_ANIM_DIR;
 
 // ---------- 素材清单 ----------
+// 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
 // 角色：按脚底对齐放进正方形画布。size = 画布边长。
 const ACTORS = [
   { key: 'hero', file: 'hero.png', size: 256 },
@@ -30,19 +31,20 @@ const ACTORS = [
   { key: 'enemy_witch', file: 'enemy_witch.png', size: 256 },
   { key: 'enemy_skeleton', file: 'enemy_skeleton.png', size: 256 },
   { key: 'skeleton_pile', file: 'skeleton_pile.png', size: 256 },
-  { key: 'boss_phase1', file: 'boss_phase1.png', size: 512 },
-  { key: 'boss_phase2', file: 'boss_phase2.png', size: 512 },
+  { key: 'boss_phase1', file: 'boss_phase1.png', size: 640 },
+  { key: 'boss_phase2', file: 'boss_phase2.png', size: 640 },
 ];
 
 // 单个物件：裁掉透明边后，最长边缩到 max。
 const ITEMS = [
-  { key: 'gate_closed', file: 'gate_closed.png', max: 256 },
-  { key: 'gate_open', file: 'gate_open.png', max: 256 },
+  { key: 'hero_big', file: 'hero.png', max: 512 },  // 标题画面用的大图
+  { key: 'gate_closed', file: 'gate_closed.png', max: 384 },
+  { key: 'gate_open', file: 'gate_open.png', max: 384 },
   { key: 'proj_bone', file: 'projectile_bone.png', max: 96 },
   { key: 'boss_bomb_armed', file: 'boss_bomb_armed.png', max: 128 },
-  { key: 'card_common', file: 'card_common.png', max: 384 },
-  { key: 'card_rare', file: 'card_rare.png', max: 384 },
-  { key: 'slot_machine', file: 'slot_machine.png', max: 512 },
+  { key: 'card_common', file: 'card_common.png', max: 768 },
+  { key: 'card_rare', file: 'card_rare.png', max: 768 },
+  { key: 'slot_machine', file: 'slot_machine.png', max: 768 },
   { key: 'weapon_sword_plus', file: 'weapon_sword_plus.png', max: 320 },
   { key: 'weapon_bow_plus', file: 'weapon_bow_plus.png', max: 320 },
   { key: 'weapon_axe_plus', file: 'weapon_axe_plus.png', max: 320 },
@@ -56,20 +58,20 @@ const SHEETS = [
     keys: ['weapon_sword', 'weapon_bow', 'weapon_axe', 'weapon_hammer', 'weapon_staff'] },
   { file: 'projectiles_sheet.png', order: 'x', max: 96,
     keys: ['proj_arrow', 'proj_orb', 'proj_hex', 'proj_bomb', 'proj_seed', 'fx_slash'], maxOverride: { fx_slash: 192 } },
-  { file: 'obstacles_solid.png', order: 'x', max: 192, keys: ['obs_boulder', 'obs_stump', 'obs_wall'] },
-  { file: 'obstacles_breakable.png', order: 'x', max: 192, keys: ['obs_hay', 'obs_crate', 'obs_basket', 'obs_scarecrow'] },
-  { file: 'drops_sheet.png', order: 'x', max: 96, keys: ['pickup_pumpkin', 'pickup_heart'] },
-  { file: 'card_icons.png', order: 'x', max: 128, keys: ['icon_hp', 'icon_crit', 'icon_spd', 'icon_atk', 'icon_aspd'] },
+  { file: 'obstacles_solid.png', order: 'x', max: 320, keys: ['obs_boulder', 'obs_stump', 'obs_wall'] },
+  { file: 'obstacles_breakable.png', order: 'x', max: 320, keys: ['obs_hay', 'obs_crate', 'obs_basket', 'obs_scarecrow'] },
+  { file: 'drops_sheet.png', order: 'x', max: 128, keys: ['pickup_pumpkin', 'pickup_heart'] },
+  { file: 'card_icons.png', order: 'x', max: 192, keys: ['icon_hp', 'icon_crit', 'icon_spd', 'icon_atk', 'icon_aspd'] },
   { file: 'ui_frames.png', order: 'y', max: 768, keys: ['ui_hpbar', 'ui_bossbar', 'ui_slot'],
     maxOverride: { ui_hpbar: 512, ui_slot: 128 } },
 ];
 
 // 地面：优先用去掉内侧装饰的 clean 版。
 const GROUNDS = [
-  { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1152, height: 768 },
+  { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
 ];
 
-const ANIM_FPS = 8;
+const ANIM_FPS_PER_FRAME = 2; // 帧率 = 帧数 × 2：4 帧 8 fps，8 帧 16 fps，一个走路循环都是 0.5 秒
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
 
 // ---------- 图像工具（RGBA raw buffer） ----------
@@ -362,7 +364,21 @@ async function processGrounds() {
   }
 }
 
-// 逐帧动画：*_walk_sheet.png（2×2 四宫格，左上、右上、左下、右下）→ *_walk.png（4 帧横条）
+// 逐帧动画：*_walk_sheet.png（2×2 四宫格，左上、右上、左下、右下）→ *_walk.png（横条）
+// 可选补间：*_walk_sheet2.png，也是 2×2，画第 1→2、2→3、3→4、4→1 帧之间的过渡帧；
+// 有它就交错拼成 8 帧（1、补1、2、补2、3、补3、4、补4），帧率翻倍，一个循环的时长不变。
+async function readSheetFrames(file) {
+  const img = await loadSprite(file);
+  const hw = Math.floor(img.width / 2), hh = Math.floor(img.height / 2);
+  const frames = [];
+  for (const [x, y] of [[0, 0], [hw, 0], [0, hh], [hw, hh]]) {
+    const b = bbox(img, { x, y, w: hw, h: hh });
+    if (!b) return null;
+    frames.push(crop(img, b));
+  }
+  return frames;
+}
+
 async function processAnims() {
   const animByBase = {};
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
@@ -373,28 +389,27 @@ async function processAnims() {
     const animKey = f.replace(/_sheet\.png$/i, '');
     const actor = ACTORS.filter((a) => animKey.startsWith(a.key + '_walk')).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
-    const img = await loadSprite(path.join(ANIM_DIR, f));
-    const hw = Math.floor(img.width / 2), hh = Math.floor(img.height / 2);
-    const cells = [[0, 0], [hw, 0], [0, hh], [hw, hh]].map(([x, y]) => ({ x, y, w: hw, h: hh }));
-    const frames = [];
-    for (const cell of cells) {
-      const b = bbox(img, cell);
-      if (!b) break;
-      frames.push(crop(img, b));
+    const main = await readSheetFrames(path.join(ANIM_DIR, f));
+    if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
+    let frames = main;
+    const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
+    if (fs.existsSync(path.join(ANIM_DIR, f2))) {
+      const tween = await readSheetFrames(path.join(ANIM_DIR, f2));
+      if (tween) frames = main.flatMap((fr, i) => [fr, tween[i]]);
+      else console.warn(`  ${f2}：有空白格子，忽略补间帧`);
     }
-    if (frames.length !== 4) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
-    const size = actor.size;
+    const n = frames.length, size = actor.size;
     const k = actorScale(frames, size);
-    const strip = blank(size * 4, size);
-    for (let i = 0; i < 4; i++) blit(strip, await placeActor(frames[i], k, size), i * size, 0);
+    const strip = blank(size * n, size);
+    for (let i = 0; i < n; i++) blit(strip, await placeActor(frames[i], k, size), i * size, 0);
     const file = await writePNG(strip, animKey + '.png');
     totalBytes += fs.statSync(file).size;
-    manifest.anims[animKey] = { url: 'assets/' + animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: 4, fps: ANIM_FPS };
+    manifest.anims[animKey] = { url: 'assets/' + animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: n, fps: n * ANIM_FPS_PER_FRAME };
     // 主走路动画（不带后缀的 _walk）决定站立帧的大小
     if (animKey === actor.key + '_walk') {
-      animByBase[actor.key] = { meanHeight: frames.reduce((s, fr) => s + fr.height * k, 0) / 4 };
+      animByBase[actor.key] = { meanHeight: frames.reduce((s, fr) => s + fr.height * k, 0) / n };
     }
-    console.log(`  动画 ${animKey}：4 帧，来自 ${f}`);
+    console.log(`  动画 ${animKey}：${n} 帧，来自 ${f}${n > 4 ? ' + ' + f2 : ''}`);
   }
   return animByBase;
 }

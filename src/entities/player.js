@@ -95,7 +95,7 @@ export class Player {
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
-    this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX });
+    this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX, speed: run.moveSpeed() * this.moveMult });
     this.updateWeaponSprite();
   }
 

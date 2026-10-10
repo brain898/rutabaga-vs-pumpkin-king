@@ -18,7 +18,7 @@ const headed = process.argv.includes('--headed');
 const server = await preview({ root: ROOT, preview: { port: 4173, strictPort: false } });
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
+const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));

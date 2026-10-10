@@ -112,8 +112,8 @@ export class Enemy {
       if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal ?? null); }
       this.think(dt);
     }
-    const v = this.body.body.velocity;
-    this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: Math.hypot(v.x, v.y) > 5, faceX: this.faceX });
+    const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y);
+    this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: spd > 5, faceX: this.faceX, speed: spd / cells(1) });
     this.updateHpBar(dt);
   }
 

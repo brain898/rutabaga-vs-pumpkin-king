@@ -1,6 +1,7 @@
 // 通用打击感和提示特效。受击闪白、挤压拉伸在 ActorView 上；击退在 Enemy 基类上；这里是其余的。
 import Phaser from 'phaser';
 import { DEPTH } from './actor-view.js';
+import { RENDER_SCALE } from '../config/index.js';
 
 const FONT = 'Trebuchet MS, Verdana, sans-serif';
 
@@ -8,7 +9,7 @@ const FONT = 'Trebuchet MS, Verdana, sans-serif';
 export function damageNumber(scene, x, y, amount, { crit = false, color } = {}) {
   const txt = scene.add.text(x + Phaser.Math.Between(-8, 8), y, String(Math.round(amount)), {
     fontFamily: FONT, fontSize: crit ? '26px' : '18px', fontStyle: 'bold',
-    color: color || (crit ? '#ffd36b' : '#f3e9dc'), stroke: '#1a1020', strokeThickness: 4,
+    color: color || (crit ? '#ffd36b' : '#f3e9dc'), stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE,
   }).setOrigin(0.5).setDepth(DEPTH.hud - 1);
   if (crit) txt.setScale(1.4);
   scene.tweens.add({ targets: txt, y: y - 42, alpha: 0, scale: 1, duration: 750, ease: 'Cubic.Out', onComplete: () => txt.destroy() });
@@ -18,7 +19,7 @@ export function damageNumber(scene, x, y, amount, { crit = false, color } = {}) 
 /** 飘字（+1、+20 之类） */
 export function floatText(scene, x, y, str, color = '#f3e9dc') {
   const txt = scene.add.text(x, y, str, {
-    fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: 4,
+    fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE,
   }).setOrigin(0.5).setDepth(DEPTH.hud - 1);
   scene.tweens.add({ targets: txt, y: y - 34, alpha: 0, duration: 700, ease: 'Cubic.Out', onComplete: () => txt.destroy() });
 }
