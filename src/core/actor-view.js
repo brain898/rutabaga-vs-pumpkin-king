@@ -26,6 +26,8 @@ export class ActorView {
     this.shadow = sw > 0 ? scene.add.ellipse(o.x || 0, o.y || 0, sw, sw * 0.32, 0x000000, 0.3).setDepth(DEPTH.shadow) : null;
     this.fxScaleX = 1;
     this.fxScaleY = 1;
+    this.fxOffX = 0;
+    this.fxOffY = 0;
     this.t = Math.random() * 10;
     this.facing = 1;
     this.baseTint = null;
@@ -109,7 +111,7 @@ export class ActorView {
     }
     this.sprite.setFlipX(this.facing < 0);
     const jx = this.jitter ? (Math.random() - 0.5) * 2 * this.jitter : 0;
-    this.sprite.setPosition(x + jx, y + oy);
+    this.sprite.setPosition(x + jx + this.fxOffX, y + oy + this.fxOffY);
     this.sprite.setScale(this.baseScale * sx * this.fxScaleX, this.baseScale * sy * this.fxScaleY);
     if (!this.lying) this.sprite.setRotation(rot);
     this.sprite.setDepth(y);
@@ -159,6 +161,13 @@ export class ActorView {
     this.fxScaleX = sx;
     this.fxScaleY = sy;
     this.scene.tweens.add({ targets: this, fxScaleX: 1, fxScaleY: 1, duration: ms, ease: 'Back.Out' });
+  }
+
+  /** 往 (dx, dy) 方向顶一下再弹回（像素），挥砍时身体跟着往前送 */
+  nudge(dx, dy, ms = 160) {
+    this.fxOffX = dx;
+    this.fxOffY = dy;
+    this.scene.tweens.add({ targets: this, fxOffX: 0, fxOffY: 0, duration: ms, ease: 'Quad.Out' });
   }
 
   /** 原地躺下（死亡） */

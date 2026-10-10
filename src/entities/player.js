@@ -10,6 +10,11 @@ import { damageNumber, shake, hurtArc } from '../core/fx.js';
 
 /** 攻击后多少秒内身体保持朝向鼠标 */
 const AIM_FACE_HOLD = 0.4;
+/**
+ * 武器待命姿势：手伸在身体外侧（reach = 主角半径的倍数），刃相对瞄准方向往上抬 off 弧度。
+ * 武器实例可以提供 pose = { off, reach, aim, trail } 覆盖它（挥砍动画就是 tween 这几个值），见接口约定第四节。
+ */
+export const REST_POSE = { off: -0.6, reach: 1.0 };
 
 export class Player {
   constructor(scene, x, y) {
@@ -119,13 +124,28 @@ export class Player {
       s.setOrigin(disp.gripX, 0.5);
       s.setScale(cells(disp.length) / (imageInfo(key)?.w || s.width));
     }
-    const a = this.aim + (w.swing || 0);
-    const handX = this.x + Math.cos(this.aim) * this.radius * 0.9;
-    const handY = this.y - this.radius * 0.6 + Math.sin(this.aim) * this.radius * 0.6;
-    s.setVisible(true).setPosition(handX, handY).setRotation(a);
-    s.setFlipY(Math.cos(this.aim) < 0); // 朝左时上下翻转，刃不会倒过来
-    // 朝上瞄时武器在身体后面，朝下时在前面
-    s.setDepth(this.view.sprite.depth + (Math.sin(this.aim) < -0.2 ? -1 : 1));
+    // 姿势：off 是相对瞄准方向的偏转（朝右时正值往下转；朝左时自动镜像，所以挥砍总是从上往下）
+    const pose = w.pose || REST_POSE;
+    const aim = pose.aim ?? this.aim;
+    const side = Math.cos(aim) < 0 ? -1 : 1;
+    const a = aim + (pose.off ?? REST_POSE.off) * side + (w.swing || 0);
+    // 手绕着肩膀转：肩膀在身体中心偏上，手伸出 reach 倍半径（竖直方向压扁一点，配合俯视角）
+    const r = this.radius * (pose.reach ?? REST_POSE.reach);
+    const hx = this.x + this.view.fxOffX + Math.cos(a) * r;
+    const hy = this.y - this.radius * 0.7 + this.view.fxOffY + Math.sin(a) * r * 0.75;
+    s.setVisible(true).setPosition(hx, hy).setRotation(a);
+    s.setFlipY(side < 0); // 朝左时上下翻转，刃不会倒过来；整次挥砍按出手时的方向，不中途翻
+    // 武器朝上时在身体后面，朝下时在前面
+    s.setDepth(this.view.sprite.depth + (Math.sin(a) < -0.25 ? -1 : 1));
+    if (pose.trail) this.weaponGhost(s);
+  }
+
+  /** 挥动中的白色残影 */
+  weaponGhost(s) {
+    const g = this.scene.add.image(s.x, s.y, s.texture.key)
+      .setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setRotation(s.rotation).setFlipY(s.flipY)
+      .setDepth(s.depth - 0.5).setTintFill(0xffffff).setAlpha(0.45);
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 110, onComplete: () => g.destroy() });
   }
 
   /**
