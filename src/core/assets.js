@@ -44,11 +44,18 @@ export function tex(scene, key, ...fallbacks) {
 }
 const warned = new Set();
 
-/** 角色 baseKey 的走路动画 key（清单里有 `${baseKey}_walk` 才返回），没有返回 null */
-export function walkAnim(baseKey, variant = '') {
-  const k = `${baseKey}_walk${variant ? '_' + variant : ''}`;
-  return manifest.anims[k] ? k : null;
+/**
+ * 角色 baseKey 的走路动画 key。dir：'down' 正面（默认）/ 'up' 背面 / 'side' 侧面；variant：变体（如骷髅 'empty'）。
+ * 找不到时依次退回：同变体的正面 → 不带变体的同方向 → 不带变体的正面；都没有返回 null。
+ */
+export function walkAnim(baseKey, variant = '', dir = 'down') {
+  const key = (v, d) => `${baseKey}_walk${v ? '_' + v : ''}${d && d !== 'down' ? '_' + d : ''}`;
+  for (const k of [key(variant, dir), key(variant, 'down'), key('', dir), key('', 'down')]) if (manifest.anims[k]) return k;
+  return null;
 }
+
+/** 动画的清单信息 { frames, fps, idleFrame, liftFrame, ... } */
+export function animInfo(key) { return manifest.anims[key] || null; }
 
 /** 清单里所有动画 key（调试用） */
 export function animKeys() { return Object.keys(manifest.anims); }

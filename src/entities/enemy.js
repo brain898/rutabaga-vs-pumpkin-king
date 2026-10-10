@@ -112,8 +112,10 @@ export class Enemy {
       if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal ?? null); }
       this.think(dt);
     }
-    const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y);
-    this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: spd > 5, faceX: this.faceX, speed: spd / cells(1) });
+    const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y), moving = spd > 5;
+    // 方向：走动时按速度方向，站着时朝向玩家
+    const dirX = moving ? v.x : this.player.x - this.x, dirY = moving ? v.y : this.player.y - this.y;
+    this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving, faceX: this.faceX, speed: spd / cells(1), dirX, dirY });
     this.updateHpBar(dt);
   }
 

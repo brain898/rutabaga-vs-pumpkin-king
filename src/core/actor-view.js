@@ -1,9 +1,10 @@
 // 角色的画面部分（和物理碰撞体分开）：立绘、脚下阴影、走路动画或弹跳、呼吸、翻转、闪白、挤压拉伸。
 // 动画回退规则：清单里有 `${texture}_walk` 就在移动时播放走路动画；没有就用单图 + 代码上下弹跳。站着不动都是单图 + 轻微呼吸缩放。
+// 方向：按移动方向选正面（_walk）、背面（_walk_up）、侧面（_walk_side，朝左镜像），缺哪个方向就用正面。
 // 播走路动画时，代码再叠一层和帧同步的起伏、摇摆、落地压扁，并按移动速度调播放快慢。
 import Phaser from 'phaser';
 import { cells } from '../config/index.js';
-import { tex, imageInfo, walkAnim } from './assets.js';
+import { tex, imageInfo, walkAnim, animInfo } from './assets.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
 
@@ -34,13 +35,15 @@ export class ActorView {
     this.lying = false;
     /** 抖动幅度（像素），> 0 时每帧随机偏移，用于蓄力、骨头堆快站起来 */
     this.jitter = 0;
+    /** 当前方向：'down' 正面 / 'up' 背面 / 'side' 侧面（朝左时镜像） */
+    this.dir = 'down';
   }
 
   /** 换立绘（例如南瓜王进二阶段），走路动画跟着换 */
   setTexture(key) {
     this.baseKey = key;
     this.texKey = tex(this.scene, key);
-    this.walkKey = walkAnim(key);
+    this.walkVariant = this.walkVariant || '';
     const info = imageInfo(this.texKey);
     this.sprite.anims.stop();
     this.sprite.setTexture(this.texKey).setOrigin(0.5, info?.originY ?? 0.97);
@@ -49,46 +52,58 @@ export class ActorView {
 
   /** 换走路动画的变体，例如骷髅骨头扔出去后用 'empty'（enemy_skeleton_walk_empty）；没有这个变体就用普通走路动画。'' 换回普通 */
   setWalkVariant(variant) {
-    this.walkKey = (variant && walkAnim(this.baseKey, variant)) || walkAnim(this.baseKey);
+    this.walkVariant = variant || '';
   }
+
+  /** 当前方向、变体对应的走路动画 key（缺方向时退回正面，见 assets.walkAnim），没有返回 null */
+  get walkKey() { return walkAnim(this.baseKey, this.walkVariant, this.dir); }
 
   /**
    * 每帧调用。x, y = 脚底位置（像素）。
    * @param {number} dt 秒
-   * @param {{ moving?: boolean, faceX?: number, speed?: number }} s
-   *   faceX：水平朝向（<0 朝左，>0 朝右，0 不变）；speed：移动速度（格/秒），走路动画按它调快慢
+   * @param {{ moving?: boolean, faceX?: number, speed?: number, dirX?: number, dirY?: number }} s
+   *   faceX：水平朝向（<0 朝左，>0 朝右，0 不变）；speed：移动速度（格/秒），走路动画按它调快慢；
+   *   dirX, dirY：朝向向量（移动方向，站着时可传朝向目标的方向），决定用正面、背面还是侧面
    */
   update(x, y, dt, s = {}) {
     this.t += dt;
     if (s.faceX) this.facing = s.faceX < 0 ? -1 : 1;
+    this.updateDir(s.dirX || 0, s.dirY || 0);
     let sx = 1, sy = 1, oy = 0, rot = 0;
+    const walkKey = this.walkKey;
     if (this.lying) {
       // 躺下后不动
-    } else if (s.moving) {
-      if (this.walkKey) {
-        const anims = this.sprite.anims;
-        if (anims.currentAnim?.key !== this.walkKey || !anims.isPlaying) { this.sprite.play(this.walkKey); this.walkT = 0; }
-        const rate = s.speed ? Phaser.Math.Clamp(s.speed / WALK_REF_SPEED, 0.85, 1.35) : 1;
-        anims.timeScale = rate;
-        this.walkT += dt * rate;
-        // u = 正在播第几帧（连续值）。一个循环两步：前半抬左脚、落地，后半抬右脚、落地。
-        // 叠加和帧同步的起伏（抬脚帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动
-        const n = anims.currentAnim.frames.length, u = this.walkT * anims.currentAnim.frameRate;
-        const lift = 0.5 + 0.5 * Math.cos((2 * Math.PI * (u - 0.5)) / (n / 2));
-        oy = -lift * this.canvasPx * WALK_BOB;
-        sy = 1 - WALK_SQUASH * (1 - lift) + 0.02 * lift;
-        sx = 1 + WALK_SQUASH * 0.6 * (1 - lift);
-        rot = WALK_SWAY * Math.cos((2 * Math.PI * (u - 0.5)) / n) * this.facing;
-      } else {
-        // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆
-        const h = Math.abs(Math.sin(this.t * Math.PI * 4));
-        oy = -h * this.canvasPx * 0.07;
-        sy = 0.94 + 0.08 * h;
-        sx = 1.04 - 0.05 * h;
-        rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
+    } else if (s.moving && walkKey) {
+      const anims = this.sprite.anims, info = animInfo(walkKey);
+      const n = info.frames, rate = s.speed ? Phaser.Math.Clamp(s.speed / WALK_REF_SPEED, 0.85, 1.35) : 1;
+      if (anims.currentAnim?.key !== walkKey || !anims.isPlaying) {
+        // 换方向时接着当前步伐的相位播，不从头开始
+        const prev = this.walkInfo;
+        this.walkU = prev && this.walkU != null
+          ? info.liftFrame + ((((this.walkU - prev.liftFrame) / prev.frames) % 1 + 1) % 1) * n
+          : info.idleFrame;
+        this.walkInfo = info;
+        this.sprite.play({ key: walkKey, startFrame: Math.floor(this.walkU) % n });
       }
+      anims.timeScale = rate;
+      this.walkU += dt * rate * info.fps;
+      // 叠加和帧同步的起伏（抬脚最高的帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动。
+      // 8 帧以上的动画本身画了起伏，代码叠加的幅度减半
+      const amp = n > 4 ? 0.5 : 1;
+      const lift = 0.5 + 0.5 * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / (n / 2));
+      oy = -lift * this.canvasPx * WALK_BOB * amp;
+      sy = 1 - WALK_SQUASH * amp * (1 - lift) + 0.02 * amp * lift;
+      sx = 1 + WALK_SQUASH * 0.6 * amp * (1 - lift);
+      rot = WALK_SWAY * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / n) * this.facing;
+    } else if (s.moving) {
+      // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆
+      const h = Math.abs(Math.sin(this.t * Math.PI * 4));
+      oy = -h * this.canvasPx * 0.07;
+      sy = 0.94 + 0.08 * h;
+      sx = 1.04 - 0.05 * h;
+      rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
     } else {
-      if (this.sprite.anims.isPlaying) { this.sprite.anims.stop(); this.sprite.setTexture(this.texKey); }
+      this.showIdle(walkKey);
       const b = Math.sin(this.t * Math.PI * 1.6);
       sy = 1 + 0.025 * b;
       sx = 1 - 0.012 * b;
@@ -101,6 +116,26 @@ export class ActorView {
     this.sprite.setDepth(y);
     if (this.shadow) this.shadow.setPosition(x, y);
     if (this.flashUntil && this.scene.time.now >= this.flashUntil) { this.flashUntil = 0; this._applyTint(); }
+  }
+
+  /** 按朝向向量选方向：明显横着走用侧面，明显竖着走用正面/背面，斜着走保持当前方向（避免来回闪） */
+  updateDir(dx, dy) {
+    if (!dx && !dy) return;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax > ay * 1.2) this.dir = 'side';
+    else if (ay > ax * 1.2 || this.dir !== 'side') this.dir = dy < 0 ? 'up' : 'down';
+  }
+
+  /** 站着不动：正面用站立单图；背面、侧面有动画就用那条动画的站立帧 */
+  showIdle(walkKey) {
+    const a = this.sprite.anims;
+    if (a.isPlaying) a.stop();
+    this.walkU = null;
+    this.walkInfo = null;
+    const info = walkKey && this.dir !== 'down' && walkKey.endsWith('_' + this.dir) ? animInfo(walkKey) : null;
+    if (info) {
+      if (this.sprite.texture.key !== walkKey || this.sprite.frame.name !== info.idleFrame) this.sprite.setTexture(walkKey, info.idleFrame);
+    } else if (this.sprite.texture.key !== this.texKey) this.sprite.setTexture(this.texKey);
   }
 
   /** 受击闪白 */

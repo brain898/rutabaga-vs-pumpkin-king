@@ -127,16 +127,26 @@ try {
   });
   await sleep(37);
   const viewY2 = await evalDev(() => window.__dev.ctx().player.view.sprite.y);
-  if (anims.includes('hero_walk')) check(view.playing && view.anim === 'hero_walk', `移动时播放走路动画（${view.anim}）`);
+  // 有侧面动画时横着走播侧面，没有就播正面
+  const sideAnim = anims.includes('hero_walk_side') ? 'hero_walk_side' : 'hero_walk';
+  if (anims.includes('hero_walk')) check(view.playing && view.anim === sideAnim, `向右走时播放走路动画（${view.anim}）`);
   else check(!view.playing && view.texture === 'hero' && view.y !== viewY2, `没有动画：单图 + 弹跳（贴图 ${view.texture}，y ${view.y.toFixed(1)} → ${viewY2.toFixed(1)}）`);
   await shot('03a-walking');
   await setKeys(['a']); await sleep(250);
   const flipLeft = await evalDev(() => window.__dev.ctx().player.view.sprite.flipX);
   check(flipLeft !== view.flip, '朝左走时水平翻转');
-  await setKeys(['w']); await sleep(300); await setKeys([]);
+  await setKeys(['w']); await sleep(300);
+  const upAnim = await evalDev(() => window.__dev.ctx().player.view.sprite.anims.currentAnim?.key || null);
+  if (anims.includes('hero_walk')) {
+    const want = anims.includes('hero_walk_up') ? 'hero_walk_up' : 'hero_walk';
+    check(upAnim === want, `向上走时播放 ${want}（实际 ${upAnim}）`);
+  }
+  await setKeys([]);
   await sleep(200);
-  const idle = await evalDev(() => { const v = window.__dev.ctx().player.view; return { playing: v.sprite.anims.isPlaying, texture: v.sprite.texture.key }; });
-  check(!idle.playing && idle.texture === 'hero', '站着不动时回到单图（呼吸缩放）');
+  const idle = await evalDev(() => { const v = window.__dev.ctx().player.view; return { playing: v.sprite.anims.isPlaying, texture: v.sprite.texture.key, dir: v.dir }; });
+  // 站着时朝向鼠标：正面用单图，背面、侧面有动画就用那条动画的站立帧
+  const idleOk = idle.dir === 'down' || !anims.includes('hero_walk_' + idle.dir) ? idle.texture === 'hero' : idle.texture === 'hero_walk_' + idle.dir;
+  check(!idle.playing && idleOk, `站着不动时停在站立帧（朝向 ${idle.dir}，贴图 ${idle.texture}）`);
   const s1 = await state();
   check(Math.hypot(s1.p.x - s0.p.x, s1.p.y - s0.p.y) > 60, `WASD 移动：(${s0.p.x | 0},${s0.p.y | 0}) → (${s1.p.x | 0},${s1.p.y | 0})`);
   await shot('03-moved');

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T10:45:47.500Z",
+  "generated": "2026-10-10T12:13:07.017Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -326,7 +326,9 @@
       "frameWidth": 640,
       "frameHeight": 640,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "boss_phase2_walk": {
       "url": "assets/boss_phase2_walk.png",
@@ -334,7 +336,9 @@
       "frameWidth": 640,
       "frameHeight": 640,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "enemy_skeleton_walk_empty": {
       "url": "assets/enemy_skeleton_walk_empty.png",
@@ -342,7 +346,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "enemy_skeleton_walk": {
       "url": "assets/enemy_skeleton_walk.png",
@@ -350,7 +356,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "enemy_vampire_walk": {
       "url": "assets/enemy_vampire_walk.png",
@@ -358,7 +366,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "enemy_witch_walk": {
       "url": "assets/enemy_witch_walk.png",
@@ -366,7 +376,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "enemy_zombie_walk": {
       "url": "assets/enemy_zombie_walk.png",
@@ -374,7 +386,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     },
     "hero_walk": {
       "url": "assets/hero_walk.png",
@@ -382,7 +396,9 @@
       "frameWidth": 256,
       "frameHeight": 256,
       "frames": 4,
-      "fps": 8
+      "fps": 10,
+      "idleFrame": 1,
+      "liftFrame": 0
     }
   }
 }

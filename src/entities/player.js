@@ -95,7 +95,9 @@ export class Player {
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
-    this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX, speed: run.moveSpeed() * this.moveMult });
+    // 方向：走动时按移动方向，站着时朝向鼠标
+    const dirX = m > 0 ? mx : Math.cos(this.aim), dirY = m > 0 ? my : Math.sin(this.aim);
+    this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX, speed: run.moveSpeed() * this.moveMult, dirX, dirY });
     this.updateWeaponSprite();
   }
 

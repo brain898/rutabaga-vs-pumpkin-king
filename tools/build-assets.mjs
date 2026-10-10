@@ -71,7 +71,7 @@ const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
 ];
 
-const ANIM_FPS_PER_FRAME = 2; // 帧率 = 帧数 × 2：4 帧 8 fps，8 帧 16 fps，一个走路循环都是 0.5 秒
+const ANIM_FPS_PER_FRAME = 2.5; // 帧率 = 帧数 × 2.5：4 帧 10 fps，8 帧 20 fps，一个走路循环 0.4 秒（再按移速调快慢）
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
 
 // ---------- 图像工具（RGBA raw buffer） ----------
@@ -364,52 +364,81 @@ async function processGrounds() {
   }
 }
 
-// 逐帧动画：*_walk_sheet.png（2×2 四宫格，左上、右上、左下、右下）→ *_walk.png（横条）
-// 可选补间：*_walk_sheet2.png，也是 2×2，画第 1→2、2→3、3→4、4→1 帧之间的过渡帧；
-// 有它就交错拼成 8 帧（1、补1、2、补2、3、补3、4、补4），帧率翻倍，一个循环的时长不变。
+// 逐帧动画：*_walk[_变体][_方向]_sheet.png → *_walk[_变体][_方向].png（横条）
+// 版式按图片比例自动判断：正方形 = 2×2 共 4 帧；横版（宽 ≥ 高 × 1.3，如 1536×1024）= 4 列 × 2 行共 8 帧。
+//   读帧顺序都是先第一行从左到右，再第二行从左到右。
+// 方向：不带方向 = 正面（朝下走），_up = 背面（朝上走），_side = 侧面（画成朝右，朝左时程序镜像）。
+// 可选补间：*_sheet2.png（帧数和主图相同），画相邻两帧之间的过渡，交错拼成双倍帧数（1、补1、2、补2……）。
+// 大小：同一个角色所有方向、变体的走路帧，都缩放到和正面走路帧一样高（没有正面走路就和站立单图一样高），脚底对齐。
 async function readSheetFrames(file) {
   const img = await loadSprite(file);
-  const hw = Math.floor(img.width / 2), hh = Math.floor(img.height / 2);
+  const [cols, rows] = img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
+  const cw = Math.floor(img.width / cols), ch = Math.floor(img.height / rows);
   const frames = [];
-  for (const [x, y] of [[0, 0], [hw, 0], [0, hh], [hw, hh]]) {
-    const b = bbox(img, { x, y, w: hw, h: hh });
-    if (!b) return null;
-    frames.push(crop(img, b));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = bbox(img, { x: c * cw, y: r * ch, w: cw, h: ch });
+      if (!b) return null;
+      frames.push(crop(img, b));
+    }
   }
   return frames;
 }
+
+const meanH = (frames) => frames.reduce((s, f) => s + f.height, 0) / frames.length;
 
 async function processAnims() {
   const animByBase = {};
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
-  const files = fs.readdirSync(ANIM_DIR).filter((f) => /_walk(_[a-z0-9]+)?_sheet\.png$/i.test(f));
+  const files = fs.readdirSync(ANIM_DIR).filter((f) => /_walk(_[a-z0-9]+)*_sheet\.png$/i.test(f));
   if (!files.length) { console.log('动画目录里没有 *_walk_sheet.png，全部角色用单图'); return animByBase; }
+
+  // 1. 读所有四宫格，按角色分组
+  const byActor = new Map();
   for (const f of files) {
     const animKey = f.replace(/_sheet\.png$/i, '');
     const actor = ACTORS.filter((a) => animKey.startsWith(a.key + '_walk')).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
     const main = await readSheetFrames(path.join(ANIM_DIR, f));
     if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
+    // 帧序：老的 2×2 四帧 = 抬左脚、落地、抬右脚、落地（站立帧 1，最高帧 0）；
+    // 新的 4×2 八帧 = 左脚着地、下蹲、右脚抬起、最高、右脚着地、下蹲、左脚抬起、最高（站立帧 0，最高帧 3）
+    let idleFrame = main.length === 4 ? 1 : 0, liftFrame = main.length === 4 ? 0 : 3;
     let frames = main;
     const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
     if (fs.existsSync(path.join(ANIM_DIR, f2))) {
       const tween = await readSheetFrames(path.join(ANIM_DIR, f2));
-      if (tween) frames = main.flatMap((fr, i) => [fr, tween[i]]);
-      else console.warn(`  ${f2}：有空白格子，忽略补间帧`);
+      if (tween && tween.length === main.length) { frames = main.flatMap((fr, i) => [fr, tween[i]]); idleFrame *= 2; liftFrame *= 2; }
+      else console.warn(`  ${f2}：帧数和主图不一致或有空白格子，忽略补间帧`);
     }
-    const n = frames.length, size = actor.size;
-    const k = actorScale(frames, size);
-    const strip = blank(size * n, size);
-    for (let i = 0; i < n; i++) blit(strip, await placeActor(frames[i], k, size), i * size, 0);
-    const file = await writePNG(strip, animKey + '.png');
-    totalBytes += fs.statSync(file).size;
-    manifest.anims[animKey] = { url: 'assets/' + animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: n, fps: n * ANIM_FPS_PER_FRAME };
-    // 主走路动画（不带后缀的 _walk）决定站立帧的大小
-    if (animKey === actor.key + '_walk') {
-      animByBase[actor.key] = { meanHeight: frames.reduce((s, fr) => s + fr.height * k, 0) / n };
+    if (!byActor.has(actor)) byActor.set(actor, []);
+    byActor.get(actor).push({ animKey, frames, idleFrame, liftFrame, src: f + (frames.length > main.length ? ' + ' + f2 : '') });
+  }
+
+  // 2. 每个角色定一个基准高度，所有方向的走路帧都缩放到这个高度
+  for (const [actor, list] of byActor) {
+    const size = actor.size;
+    const down = list.find((s) => s.animKey === actor.key + '_walk');
+    let refH;
+    if (down) refH = meanH(down.frames) * actorScale(down.frames, size);
+    else {
+      const img = await loadSprite(path.join(SRC_DIR, actor.file));
+      const idle = crop(img, bbox(img));
+      refH = idle.height * actorScale([idle], size);
     }
-    console.log(`  动画 ${animKey}：${n} 帧，来自 ${f}${n > 4 ? ' + ' + f2 : ''}`);
+    for (const s of list) {
+      const n = s.frames.length;
+      const k = Math.min(actorScale(s.frames, size), refH / meanH(s.frames));
+      const strip = blank(size * n, size);
+      for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
+      const file = await writePNG(strip, s.animKey + '.png');
+      totalBytes += fs.statSync(file).size;
+      manifest.anims[s.animKey] = { url: 'assets/' + s.animKey + '.png', base: actor.key, frameWidth: size, frameHeight: size, frames: n, fps: n * ANIM_FPS_PER_FRAME, idleFrame: s.idleFrame, liftFrame: s.liftFrame };
+      console.log(`  动画 ${s.animKey}：${n} 帧，来自 ${s.src}`);
+    }
+    // 正面走路决定站立单图的大小
+    if (down) animByBase[actor.key] = { meanHeight: refH };
   }
   return animByBase;
 }
