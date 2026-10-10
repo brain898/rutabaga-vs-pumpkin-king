@@ -20,6 +20,9 @@ const args = process.argv.slice(2);
 const NO_ANIM = args.includes('--no-anim');
 const animDirArg = args.indexOf('--anim-dir');
 const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg + 1]) : DEFAULT_ANIM_DIR;
+// 动画目录下的覆盖子文件夹：里面的同名四宫格优先于动画目录本身的（美术出了新版又想保留旧版时用）。
+// 按顺序，越靠后优先级越高。新增一个版本文件夹就在这里加一行。
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -391,7 +394,14 @@ async function processAnims() {
   const animByBase = {};
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
-  const files = fs.readdirSync(ANIM_DIR).filter((f) => /_walk(_[a-z0-9]+)*_sheet\.png$/i.test(f));
+  // 文件名 → 完整路径；覆盖子文件夹里的同名文件替换掉动画目录本身的
+  const isSheet = (f) => /_walk(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
+  const srcOf = new Map();
+  for (const dir of [ANIM_DIR, ...ANIM_OVERRIDE_DIRS.map((d) => path.join(ANIM_DIR, d))]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) if (isSheet(f)) srcOf.set(f, path.join(dir, f));
+  }
+  const files = [...srcOf.keys()].filter((f) => /_sheet\.png$/i.test(f)).sort();
   if (!files.length) { console.log('动画目录里没有 *_walk_sheet.png，全部角色用单图'); return animByBase; }
 
   // 1. 读所有四宫格，按角色分组
@@ -400,20 +410,21 @@ async function processAnims() {
     const animKey = f.replace(/_sheet\.png$/i, '');
     const actor = ACTORS.filter((a) => animKey.startsWith(a.key + '_walk')).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
-    const main = await readSheetFrames(path.join(ANIM_DIR, f));
+    const main = await readSheetFrames(srcOf.get(f));
     if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
     // 帧序：老的 2×2 四帧 = 抬左脚、落地、抬右脚、落地（站立帧 1，最高帧 0）；
     // 新的 4×2 八帧 = 左脚着地、下蹲、右脚抬起、最高、右脚着地、下蹲、左脚抬起、最高（站立帧 0，最高帧 3）
     let idleFrame = main.length === 4 ? 1 : 0, liftFrame = main.length === 4 ? 0 : 3;
     let frames = main;
     const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
-    if (fs.existsSync(path.join(ANIM_DIR, f2))) {
-      const tween = await readSheetFrames(path.join(ANIM_DIR, f2));
+    if (srcOf.has(f2)) {
+      const tween = await readSheetFrames(srcOf.get(f2));
       if (tween && tween.length === main.length) { frames = main.flatMap((fr, i) => [fr, tween[i]]); idleFrame *= 2; liftFrame *= 2; }
       else console.warn(`  ${f2}：帧数和主图不一致或有空白格子，忽略补间帧`);
     }
     if (!byActor.has(actor)) byActor.set(actor, []);
-    byActor.get(actor).push({ animKey, frames, idleFrame, liftFrame, src: f + (frames.length > main.length ? ' + ' + f2 : '') });
+    const rel = (k) => path.relative(ANIM_DIR, srcOf.get(k));
+    byActor.get(actor).push({ animKey, frames, idleFrame, liftFrame, src: rel(f) + (frames.length > main.length ? ' + ' + rel(f2) : '') });
   }
 
   // 2. 每个角色定一个基准高度，所有方向的走路帧都缩放到这个高度

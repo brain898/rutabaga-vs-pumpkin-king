@@ -8,6 +8,9 @@ import { tex, imageInfo } from '../core/assets.js';
 import { createWeapon } from '../core/registry.js';
 import { damageNumber, shake, hurtArc } from '../core/fx.js';
 
+/** 攻击后多少秒内身体保持朝向鼠标 */
+const AIM_FACE_HOLD = 0.4;
+
 export class Player {
   constructor(scene, x, y) {
     this.scene = scene;
@@ -85,18 +88,22 @@ export class Player {
 
     const p = this.scene.input.activePointer;
     if (!this.aimLocked) this.aim = Math.atan2(p.worldY - this.y, p.worldX - this.x);
-    // 朝向：有水平移动时按移动方向翻转（逐帧动画文档第八节），否则朝着鼠标
-    this.faceX = mx !== 0 ? Math.sign(mx) : Math.cos(this.aim) < 0 ? -1 : 1;
     this.inv -= dt;
 
+    const attacking = p.leftButtonDown() && p.isDown;
     const w = this.weapon;
-    if (w) w.update(dt, { aim: this.aim, attack: p.leftButtonDown() && p.isDown, secondary: this.secondaryQueued });
+    if (w) w.update(dt, { aim: this.aim, attack: attacking, secondary: this.secondaryQueued });
+    if (attacking || this.secondaryQueued) this.aimFaceT = AIM_FACE_HOLD;
     this.secondaryQueued = false;
+    this.aimFaceT = (this.aimFaceT || 0) - dt;
+
+    // 朝向：攻击时（和攻击后 AIM_FACE_HOLD 秒内）、站着不动时朝向鼠标；其余时候朝移动方向
+    const faceAim = this.aimFaceT > 0 || m === 0;
+    const dirX = faceAim ? Math.cos(this.aim) : mx, dirY = faceAim ? Math.sin(this.aim) : my;
+    if (Math.abs(dirX) > 0.01) this.faceX = Math.sign(dirX);
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
-    // 方向：走动时按移动方向，站着时朝向鼠标
-    const dirX = m > 0 ? mx : Math.cos(this.aim), dirY = m > 0 ? my : Math.sin(this.aim);
     this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX, speed: run.moveSpeed() * this.moveMult, dirX, dirY });
     this.updateWeaponSprite();
   }

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T12:13:07.017Z",
+  "generated": "2026-10-10T12:46:47.252Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -395,10 +395,30 @@
       "base": "hero",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 4,
-      "fps": 10,
-      "idleFrame": 1,
-      "liftFrame": 0
+      "frames": 8,
+      "fps": 20,
+      "idleFrame": 0,
+      "liftFrame": 3
+    },
+    "hero_walk_side": {
+      "url": "assets/hero_walk_side.png",
+      "base": "hero",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 20,
+      "idleFrame": 0,
+      "liftFrame": 3
+    },
+    "hero_walk_up": {
+      "url": "assets/hero_walk_up.png",
+      "base": "hero",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 20,
+      "idleFrame": 0,
+      "liftFrame": 3
     }
   }
 }
