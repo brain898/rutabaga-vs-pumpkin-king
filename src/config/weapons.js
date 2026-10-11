@@ -15,7 +15,8 @@ export const WEAPON_IDS = ['sword', 'bow', 'axe', 'hammer', 'staff'];
 /** 武器在手上的显示：length = 画面上的长度（格），gripX = 握把在图片宽度上的位置（0 左端～1 右端） */
 export const WEAPON_DISPLAY = {
   sword: { length: 1.3, gripX: 0.12 },
-  bow: { length: 0.9, gripX: 0.35 },
+  // 弓的图是竖着画的（75×256），length 按图宽算：0.35 格宽 ≈ 1.2 格高；握把在图中间
+  bow: { length: 0.35, gripX: 0.5 },
   axe: { length: 1.0, gripX: 0.15 },
   hammer: { length: 1.2, gripX: 0.12 },
   staff: { length: 1.15, gripX: 0.1 },
