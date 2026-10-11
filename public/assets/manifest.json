@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-10T13:55:22.508Z",
+  "generated": "2026-10-11T04:30:51.067Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -142,6 +142,18 @@
       "kind": "item",
       "w": 320,
       "h": 128
+    },
+    "gate_side_closed": {
+      "url": "assets/gate_side_closed.png",
+      "kind": "item",
+      "w": 160,
+      "h": 384
+    },
+    "gate_side_open": {
+      "url": "assets/gate_side_open.png",
+      "kind": "item",
+      "w": 160,
+      "h": 384
     },
     "weapon_sword": {
       "url": "assets/weapon_sword.png",
@@ -406,20 +418,20 @@
       "frames": 4,
       "hands": [
         [
-          0.8404,
-          0.355
+          0.8176,
+          0.3944
         ],
         [
-          0.4236,
-          0.7674
+          0.4267,
+          0.7803
         ],
         [
-          0.1114,
-          0.7039
+          0.1342,
+          0.7196
         ],
         [
-          0.8215,
-          0.7024
+          0.8024,
+          0.7189
         ]
       ]
     },
@@ -432,20 +444,20 @@
       "frames": 4,
       "hands": [
         [
-          0.1717,
-          0.4128
+          0.1964,
+          0.4556
         ],
         [
-          0.8453,
-          0.7896
+          0.8196,
+          0.8035
         ],
         [
-          0.7981,
-          0.8689
+          0.7737,
+          0.8765
         ],
         [
-          0.3615,
-          0.7352
+          0.3702,
+          0.7535
         ]
       ]
     },
@@ -458,20 +470,20 @@
       "frames": 4,
       "hands": [
         [
-          0.1858,
-          0.3111
+          0.2142,
+          0.3673
         ],
         [
-          0.8899,
-          0.6306
+          0.8545,
+          0.66
         ],
         [
-          0.9062,
-          0.7246
+          0.8675,
+          0.7458
         ],
         [
-          0.1605,
-          0.6286
+          0.1902,
+          0.658
         ]
       ]
     },
@@ -481,9 +493,9 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 8,
-      "fps": 12,
-      "idleFrame": 0,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 2,
       "liftFrame": 3
     },
     "hero_walk_side": {
@@ -492,9 +504,9 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 8,
-      "fps": 12,
-      "idleFrame": 0,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 2,
       "liftFrame": 3
     },
     "hero_walk_up": {
@@ -503,9 +515,9 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 8,
-      "fps": 12,
-      "idleFrame": 0,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 2,
       "liftFrame": 3
     }
   }

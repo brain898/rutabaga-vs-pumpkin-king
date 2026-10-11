@@ -22,7 +22,8 @@ const animDirArg = args.indexOf('--anim-dir');
 const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg + 1]) : DEFAULT_ANIM_DIR;
 // 动画目录下的覆盖子文件夹：里面的同名四宫格优先于动画目录本身的（美术出了新版又想保留旧版时用）。
 // 按顺序，越靠后优先级越高。新增一个版本文件夹就在这里加一行。
-const ANIM_OVERRIDE_DIRS = ['主角8帧-v2'];
+// 覆盖目录：后面的优先（同名文件用后面目录里的）。主角4帧-v3 是改版 v3 重出的大幅度 4 帧走路，没出的方向退回主角8帧-v2
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角4帧-v3'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -53,6 +54,12 @@ const ITEMS = [
   { key: 'weapon_axe_plus', file: 'weapon_axe_plus.png', max: 320 },
   { key: 'weapon_hammer_plus', file: 'weapon_hammer_plus.png', max: 320 },
   { key: 'weapon_staff_plus', file: 'weapon_staff_plus.png', max: 320 },
+];
+
+// 成对的物件（改版 v3 侧门）：几张图用同一个裁切框，保证切换时（关门 → 开门）柱子位置不跳。
+// 开门版门板往右甩出去，比关门版宽；各自裁边的话两张图的大小、柱子位置都会不一样。
+const PAIRS = [
+  { keys: ['gate_side_closed', 'gate_side_open'], files: ['gate_side_closed.png', 'gate_side_open.png'], max: 384 },
 ];
 
 // 图集：按连通区域切开。order：x = 从左到右，y = 从上到下。keys 的顺序就是切出来的顺序。
@@ -198,7 +205,7 @@ async function writePNG(img, name) {
 // 2. 面积最大的 expected 个是主体，火星、闪光这类小碎片并入离它最近的主体（60 像素内），更远的丢掉；
 // 3. 半透明的边缘像素归给最近的区域（从实心区域向外逐层扩散）。
 // 裁切时只拷贝属于自己的像素，不会带进邻居的边角。
-function components(img, expected, order) {
+function components(img, expected, order, rows = 2) {
   const f = 2;
   const gw = Math.ceil(img.width / f), gh = Math.ceil(img.height / f);
   const mask = new Uint8Array(gw * gh), soft = new Uint8Array(gw * gh);
@@ -264,7 +271,11 @@ function components(img, expected, order) {
       return { x: x0, y: y0, w: Math.min(img.width, (m.x1 + 5) * f) - x0, h: Math.min(img.height, (m.y1 + 5) * f) - y0 };
     })(),
   }));
-  groups.sort((a, b) => order === 'y' ? a.rect.y - b.rect.y : a.rect.x - b.rect.x);
+  if (order === 'grid') {
+    // 四宫格：按中心点所在的行排，同一行从左到右（rows 行）
+    const rowOf = (g) => Math.floor(((g.rect.y + g.rect.h / 2) / img.height) * rows);
+    groups.sort((a, b) => rowOf(a) - rowOf(b) || a.rect.x - b.rect.x);
+  } else groups.sort((a, b) => order === 'y' ? a.rect.y - b.rect.y : a.rect.x - b.rect.x);
   // 只拷贝属于该物件的像素
   return groups.map((g) => {
     const out = Buffer.alloc(g.rect.w * g.rect.h * 4);
@@ -336,6 +347,27 @@ async function processItems() {
   }
 }
 
+async function processPairs() {
+  for (const pr of PAIRS) {
+    const srcs = pr.files.map((f) => path.join(SRC_DIR, f));
+    if (srcs.some((f) => !fs.existsSync(f))) { console.warn(`  缺少 ${pr.files.join(' / ')} 其中一张，跳过`); continue; }
+    const imgs = [];
+    for (const f of srcs) imgs.push(await loadSprite(f));
+    if (imgs.some((im) => im.width !== imgs[0].width || im.height !== imgs[0].height)) { console.warn(`  ${pr.files.join(' / ')} 尺寸不一致，跳过`); continue; }
+    const bs = imgs.map((im) => bbox(im));
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y));
+    const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h));
+    const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const k = Math.min(1, pr.max / Math.max(box.w, box.h));
+    for (let i = 0; i < imgs.length; i++) {
+      const r = await resizeRGBA(crop(imgs[i], box), box.w * k, box.h * k);
+      const file = await writePNG(r, pr.keys[i] + '.png');
+      record(pr.keys[i], file, { kind: 'item', w: r.width, h: r.height });
+    }
+    console.log(`  成对物件 ${pr.keys.join(' / ')}：共用裁切框 ${box.w}×${box.h}`);
+  }
+}
+
 async function processSheets() {
   for (const sh of SHEETS) {
     const src = path.join(SRC_DIR, sh.file);
@@ -376,6 +408,12 @@ async function processGrounds() {
 async function readSheetFrames(file) {
   const img = await loadSprite(file);
   const [cols, rows] = img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
+  // 改版 v3 重出的帧动作幅度大，下排角色的叶子会伸进上排的格子：按连通区域找角色，不按格子硬切
+  if (/4帧-v3/.test(file)) {
+    const pieces = components(img, cols * rows, 'grid', rows);
+    if (pieces.length === cols * rows) return pieces;
+    console.warn(`  ${path.basename(file)}：按连通区域只找到 ${pieces.length} 个角色，退回按格子切`);
+  }
   const cw = Math.floor(img.width / cols), ch = Math.floor(img.height / rows);
   const frames = [];
   for (let r = 0; r < rows; r++) {
@@ -488,7 +526,9 @@ async function processAnims() {
     }
     // 走路帧序：老的 2×2 四帧 = 抬左脚、落地、抬右脚、落地（站立帧 1，最高帧 0）；
     // 新的 4×2 八帧 = 左脚着地、下蹲、右脚抬起、最高、右脚着地、下蹲、左脚抬起、最高（站立帧 0，最高帧 3）
-    let idleFrame = main.length === 4 ? 1 : 0, liftFrame = main.length === 4 ? 0 : 3;
+    // 改版 v3 重出的 4 帧（主角4帧-v3/）= 着地、下蹲、换脚着地、腾空（站立帧 2 倾斜最小，最高帧 3）
+    const v3 = /4帧-v3/.test(srcOf.get(f));
+    let idleFrame = main.length === 4 ? (v3 ? 2 : 1) : 0, liftFrame = main.length === 4 ? (v3 ? 3 : 0) : 3;
     let frames = main;
     const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
     if (srcOf.has(f2)) {
@@ -548,6 +588,7 @@ async function main() {
   const animByBase = await processAnims();
   await processActors(animByBase);
   await processItems();
+  await processPairs();
   await processSheets();
   await processGrounds();
   fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
