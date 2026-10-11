@@ -14,7 +14,9 @@ import { damageNumber, shake, hurtArc } from '../core/fx.js';
 import { playStep, warmSteps } from '../core/steps.js';
 
 /** 攻击后多少秒内身体保持朝向攻击方向 */
-const AIM_FACE_HOLD = 0.4;
+const AIM_FACE_HOLD = 0.2;
+/** 左键按下后，冷却还没结束也记着这次点击的秒数：冷却一结束就自动出手（点一下松开也不会被吞） */
+const ATTACK_BUFFER = 0.18;
 /**
  * 不攻击时武器的基准方向（弧度，按朝右写，朝左时左右镜像），再叠加 REST_POSE.off。
  * 正面和侧面一样竖拿在身侧，背面朝上背在身后。
@@ -70,8 +72,13 @@ export class Player {
      * GAME OVER 的返回），点按钮走的是 pointerdown，那一刻左键还按着；直接读左键状态新场景第一帧就会挥一刀。
      */
     this.attackArmed = false;
+    /** 点击缓冲剩余秒数：左键按下的那一刻设成 ATTACK_BUFFER，出手后清零 */
+    this.attackBufT = 0;
     scene.input.mouse?.disableContextMenu();
-    scene.input.on('pointerdown', (p) => { if (p.rightButtonDown()) this.secondaryQueued = true; });
+    scene.input.on('pointerdown', (p) => {
+      if (p.rightButtonDown()) this.secondaryQueued = true;
+      if (p.button === 0 && !this.dead) this.attackBufT = ATTACK_BUFFER;
+    });
     scene.input.on('wheel', (p, objs, dx, dy) => { if (!this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
     this.keys.ONE.on('down', () => run.setActiveSlot(0));
     this.keys.TWO.on('down', () => run.setActiveSlot(1));
@@ -144,20 +151,30 @@ export class Player {
     // 攻击：左键按住就连续出手，但进场景时那次「按着不放」（上一屏点按钮的那一下）不算，要先松开一次
     const down = p.leftButtonDown() && p.isDown;
     if (!down) this.attackArmed = true;
-    const attacking = down && this.attackArmed;
+    const holding = down && this.attackArmed;
+    this.attackBufT -= dt;
     const w = this.weapon;
-    if (w) w.update(dt, { aim: this.aim, attack: attacking, secondary: this.secondaryQueued });
-    if (attacking || this.secondaryQueued) this.aimFaceT = AIM_FACE_HOLD;
+    if (w) {
+      // 按住 = 连续出手；点一下松开的话，缓冲期内冷却一结束就出手（用冷却被重置来判断这一帧出手了没有）
+      const buffered = this.attackBufT > 0;
+      const cd0 = w.cd;
+      w.update(dt, { aim: this.aim, attack: holding || buffered, secondary: this.secondaryQueued });
+      if (buffered && w.cd > cd0 - dt + 1e-6) this.attackBufT = 0;
+    }
+    if (holding || this.secondaryQueued) this.aimFaceT = AIM_FACE_HOLD;
     this.secondaryQueued = false;
     this.aimFaceT = (this.aimFaceT || 0) - dt;
 
-    // 朝向：攻击时（和攻击后 AIM_FACE_HOLD 秒内）朝攻击方向；移动时朝移动方向；站着不动保持上一次的朝向
-    if (this.aimFaceT > 0) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
+    // 朝向：挥砍中或按住攻击时朝攻击方向；不挥砍时移动就立刻朝移动方向；站着不动时，攻击后 AIM_FACE_HOLD 秒内仍朝攻击方向，之后保持
+    const swinging = w?.pose?.aim != null;
+    if (swinging || holding) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
     else if (m > 0) { this.faceDirX = mx; this.faceDirY = my; }
+    else if (this.aimFaceT > 0) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
     const dirX = this.faceDirX, dirY = this.faceDirY;
     if (Math.abs(dirX) > 0.01) this.faceX = Math.sign(dirX);
-    // 武器挥砍时告诉画面显示第几个攻击帧（有攻击动画才生效）
-    this.view.attackFrame = w?.pose?.frame ?? null;
+    // 武器挥砍时告诉画面显示第几个攻击帧（有攻击动画才生效）。收势（第 3 帧）时如果在移动，身体正常播走路，不显示攻击帧，免得「滑」
+    const af = w?.pose?.frame ?? null;
+    this.view.attackFrame = af === 3 && m > 0 ? null : af;
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);

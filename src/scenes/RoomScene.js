@@ -113,17 +113,16 @@ export class RoomScene extends Phaser.Scene {
     const dt = Math.min(0.05, delta / 1000);
     run.stats.time += dt;
     music.tick(dt, this.ctx);   // 动态音乐：怪越近越急促（顿帧时也照常平滑）
-    // 顿帧：暂停物理和所有实体
-    if (this.hitstop > 0) {
-      this.hitstop -= dt;
-      if (!this.physics.world.isPaused) this.physics.world.pause();
-      return;
-    }
-    if (this.physics.world.isPaused) this.physics.world.resume();
-
+    // 顿帧：只让敌人停住（不更新、速度清零），主角照常移动和攻击，物理世界不暂停，免得连续命中时走路一卡一卡
     const ctx = this.ctx;
+    const frozen = this.hitstop > 0;
+    if (frozen) this.hitstop -= dt;
+
     ctx.player.update(dt);
-    for (const e of ctx.enemies) e.update(dt);
+    for (const e of ctx.enemies) {
+      if (frozen) e.body.body?.setVelocity(0, 0);
+      else e.update(dt);
+    }
     // 原地删掉已销毁的怪（保持数组引用不变）
     for (let i = ctx.enemies.length - 1; i >= 0; i--) if (!ctx.enemies[i].body.active) ctx.enemies.splice(i, 1);
     for (const g of [ctx.groups.playerShots, ctx.groups.enemyShots]) {

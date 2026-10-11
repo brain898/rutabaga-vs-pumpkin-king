@@ -11,8 +11,8 @@ import { shake, hitstop, burst } from '../core/fx.js';
 import { sfx } from '../core/sfx.js';
 import { REST_POSE } from '../entities/player.js';
 
-/** 挥砍各段时长（毫秒）。总长 380 毫秒，比攻速封顶时的攻击间隔 500 毫秒短 */
-const T_WINDUP = 70, T_SWING = 90, T_HOLD = 50, T_RECOVER = 170;
+/** 挥砍各段时长（毫秒）。总长 290 毫秒，比攻速封顶时的攻击间隔 500 毫秒短 */
+const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
 
 class Sword {
   /** @param {object} ctx 房间上下文  @param {{ enh: boolean, slot: number, id: string }} o */

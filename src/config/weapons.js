@@ -3,9 +3,9 @@
 export const WEAPONS = {
   // 改版 v3：伤害 15 → 18；三连击（第 3 下伤害 ×comboMul、击退 comboKb、角度 comboArc，打完多停 comboRest 倍攻击间隔）；
   // 挥砍能打掉范围内的敌方弹幕（deflect）【建议】
-  sword: { name: 'Sword', aspd: 70, dmg: 18, range: 1.6, arc: 110, kb: 0.3, comboMul: 2, comboKb: 1.0, comboArc: 150, comboWindow: 0.45, comboRest: 1.4, deflect: true },
+  sword: { name: 'Sword', aspd: 90, dmg: 14, range: 1.6, arc: 110, kb: 0.3, comboMul: 2, comboKb: 1.0, comboArc: 150, comboWindow: 0.45, comboRest: 1.2, deflect: true },
   bow: { name: 'Bow', aspd: 50, dmg: 25, range: 7, pspd: 13, kb: 0.15 },
-  axe: { name: 'Axe', aspd: 70, dmg: 20, range: 1.5, arc: 90, tdmg: 30, trange: 6, tspd: 11, kb: 0.35 },
+  axe: { name: 'Axe', aspd: 90, dmg: 16, range: 1.5, arc: 90, tdmg: 30, trange: 6, tspd: 11, kb: 0.35 },
   // v2：大锤攻速从 v1 的 20 改成 25（测试机默认值还是 20，以 v2 为准）
   hammer: { name: 'Hammer', aspd: 25, dmg: 45, reach: 1.2, radius: 1.5, windup: 0.4, windMove: 40, kb: 0.8 },
   staff: { name: 'Staff', aspd: 50, dmg: 7, range: 6, pspd: 9, slow: 40, slowDur: 1.5, pierce: false, kb: 0 },

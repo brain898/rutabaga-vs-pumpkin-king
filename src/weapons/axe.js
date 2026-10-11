@@ -10,7 +10,7 @@ import { tex } from '../core/assets.js';
 import { REST_POSE } from '../entities/player.js';
 import { spawnShot, slashFx } from './common.js';
 
-const T_WINDUP = 70, T_SWING = 90, T_HOLD = 50, T_RECOVER = 170;
+const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
 const PICKUP_EXTRA = 26;   // 测试机：捡斧头距离 = 主角半径 + 26 像素
 const SPIN = 18;           // 飞行旋转速度（弧度/秒，测试机同值）
 
