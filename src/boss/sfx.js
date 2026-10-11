@@ -2,12 +2,13 @@
 // 只在玩家已经和页面交互过之后才创建 AudioContext，避免浏览器自动播放限制在控制台报警。
 // 全局只有一个 AudioContext；音量在 CONFIG.boss.sfx.volume，0 = 关掉。
 import { CONFIG } from '../config/index.js';
+import { audioState } from '../core/sfx.js';
 
 let actx = null, master = null, noiseBuf = null;
 
 function ready() {
   const vol = CONFIG.boss.sfx?.volume ?? 0;
-  if (vol <= 0 || typeof window === 'undefined') return false;
+  if (vol <= 0 || audioState.muted || typeof window === 'undefined') return false;
   if (!actx) {
     const active = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
     if (!active) return false;

@@ -94,7 +94,10 @@ export function setupPickups(scene) {
   listen(scene, EV.ENEMY_KILLED, (e) => {
     if (!e.drops) return;
     const r = () => Phaser.Math.Between(-10, 10);
-    if (Math.random() * 100 < CONFIG.drops.pumpkin) spawn('pumpkin', e.x - 20 + r(), e.y + 6 + r() / 2, e.x, e.y);
+    // 精英房南瓜掉率翻倍（超过 100% 的部分再多掉一个）
+    const pc = CONFIG.drops.pumpkin * (run.node?.elite ? CONFIG.route.elitePumpkinMul : 1);
+    const n = Math.floor(pc / 100) + (Math.random() * 100 < pc % 100 ? 1 : 0);
+    for (let k = 0; k < n; k++) spawn('pumpkin', e.x - 20 + r() + k * 18, e.y + 6 + r() / 2, e.x, e.y);
     if (Math.random() * 100 < CONFIG.drops.heart) spawn('heart', e.x + 22 + r(), e.y + 8 + r() / 2, e.x, e.y);
   });
   // 清场后留在地上的掉落物自己飞过来，免得玩家为了捡东西绕路

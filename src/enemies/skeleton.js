@@ -51,7 +51,7 @@ export class Skeleton extends Enemy {
 
   endWind() {
     this.state = 'walk';
-    this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : null);
+    this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : this.tintWhenNormal ?? null);
   }
 
   throwBone(a) {
@@ -92,6 +92,8 @@ export class Skeleton extends Enemy {
       else if (s.phase === 'back' && !hitBack) { hitBack = true; player.hurt(dmg, s.x, s.y); }
     };
     s.onHitSolid = () => { if (s.phase === 'out') s.phase = 'back'; }; // 去程碰墙折返，回程穿过去
+    // 被长剑打掉：骨头直接飞回骷髅手里，路上不再伤人（改版 v3）
+    s.onDeflect = () => { s.deflected = true; s.phase = 'back'; hitOut = hitBack = true; glow.setFillStyle(0xffffff, 0.2); };
   }
 
   /** 血量归零：第一次散架，重组次数用完（或已经是骨头堆）就死 */
@@ -136,6 +138,7 @@ export class Skeleton extends Enemy {
     this.solidToPlayer = true;
     this.view.jitter = 0;
     this.view.setTexture(CONFIG.display.monsters.skel.texture);
+    this.view.setBaseTint(this.tintWhenNormal ?? null);
     this.view.squash(0.85, 1.2, 240);
   }
 

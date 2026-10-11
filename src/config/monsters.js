@@ -4,7 +4,8 @@
 // 骷髅：v2 第四节。距离：格；速度：格/秒；时间：秒。
 export const MONSTERS = {
   vamp: { name: 'Vampire', count: 2, hp: 100, spd: 2.6, dmg: 10, cd: 1, reach: 0.5, biteTime: 0.25, biteTol: 0.1 }, // biteTime 撕咬前摇（秒）、biteTol 咬中容差（格，测试机 6 像素）
-  zomb: { name: 'Zombie', count: 1, hp: 100, spd: 1.3, dmg: 15, cd: 2.5, trigger: 4, tele: 0.6, dash: 9, dashDur: 0.45 },
+  // wallStun：冲撞撞上石头、石墙、栅栏后眩晕多少秒；stunDmgMul：眩晕时受到的伤害倍率（改版 v3）【建议】
+  zomb: { name: 'Zombie', count: 1, hp: 100, spd: 1.3, dmg: 15, cd: 2.5, trigger: 4, tele: 0.6, dash: 9, dashDur: 0.45, wallStun: 1.5, stunDmgMul: 1.5 },
   witch: { name: 'Witch', count: 1, hp: 100, spd: 1.8, dmg: 8, cd: 1.8, keep: 5, pspd: 5, band: 0.5, castRange: 11, range: 14, castTime: 0.2 }, // band 保持距离的容差带（格）、castRange 多近才扔、range 南瓜最远飞多少格、castTime 施法小动作
   skel: {
     name: 'Skeleton',

@@ -17,7 +17,8 @@ export function buildTitle(scene, { onStart }) {
     'Long before pumpkins, Halloween lanterns were carved from rutabagas.\nThen the Pumpkin King stole the holiday. Tonight, one rutabaga takes it back.',
     16, COLORS.text, { wrap: 760 });
   button(scene, 480, 520, 'Start', onStart);
-  text(scene, 480, 600, 'WASD move · Mouse aim · Left click attack · Right click throw · Wheel / 1 2 switch weapon', 14, COLORS.dim);
+  text(scene, 480, 588, 'WASD move · Mouse aim · Left click attack (hold for a 3-hit combo) · SPACE roll', 14, COLORS.dim);
+  text(scene, 480, 610, 'Right click throw axe · Wheel / 1 2 switch weapon · E use · M mute', 13, COLORS.dim);
   if (TUNER_STATUS.source) text(scene, 8, 630, `Tuner values loaded (${TUNER_STATUS.applied.length} changes)`, 12, COLORS.dim, { ox: 0, oy: 1 });
   if (TUNER_STATUS.error) text(scene, 8, 630, 'Tuner code could not be read', 12, COLORS.red, { ox: 0, oy: 1 });
   // 背景里飘几颗南瓜
@@ -31,7 +32,7 @@ export function buildTitle(scene, { onStart }) {
 }
 
 /** 死亡画面：主角已在房间里躺下（RoomScene），这里叠一层 GAME OVER、本局数据和返回按钮 */
-export function buildGameOver(scene, { onBack, stats }) {
+export function buildGameOver(scene, { onBack, onRetry, stats }) {
   const shade = scene.add.rectangle(480, 320, 960, 640, 0x0b0606, 0).setDepth(0);
   scene.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });
   const title = text(scene, 480, 200, 'GAME OVER', 68, COLORS.red).setAlpha(0).setScale(1.25);
@@ -39,13 +40,15 @@ export function buildGameOver(scene, { onBack, stats }) {
   const sub = text(scene, 480, 272, "You've been carved.", 26, COLORS.text).setAlpha(0);
   scene.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 550 });
   if (stats) {
-    const lines = [`Rooms reached: ${stats.room} / 9`, `Monsters defeated: ${stats.kills}`];
+    const lines = [`Field ${stats.level} · Room ${stats.room} / ${stats.total ?? 12}`, `Monsters defeated: ${stats.kills}`];
     const st = text(scene, 480, 342, lines.join('\n'), 18, COLORS.dim).setAlpha(0).setLineSpacing(8);
     scene.tweens.add({ targets: st, alpha: 1, duration: 400, delay: 800 });
   }
-  const btn = button(scene, 480, 430, 'Return to Title', onBack, 260).setAlpha(0);
-  scene.tweens.add({ targets: btn, alpha: 1, duration: 300, delay: 1000 });
+  const retry = button(scene, 480, 420, 'Try Again (R)', () => onRetry?.(), 260).setAlpha(0);
+  const btn = button(scene, 480, 484, 'Return to Title', onBack, 260).setAlpha(0);
+  scene.tweens.add({ targets: [retry, btn], alpha: 1, duration: 300, delay: 1000 });
   scene.input.keyboard.once('keydown-ENTER', onBack);
+  if (onRetry) scene.input.keyboard.once('keydown-R', onRetry);
 }
 
 /** 通关画面：先显示 VICTORY，再黑屏白字 */

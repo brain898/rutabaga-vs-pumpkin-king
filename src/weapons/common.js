@@ -1,6 +1,7 @@
 // 武器共用小工具：弹道生成、挥砍弧光、合成音效（挂在 PLAYER_ATTACK 上）。
 import { bus, EV } from '../core/events.js';
 import { imageInfo, tex } from '../core/assets.js';
+import { audioState } from '../core/sfx.js';
 
 /**
  * 生成一个玩家弹道（箭、光球、飞斧共用）。速度、射程、长度、半径单位都是像素。
@@ -86,6 +87,7 @@ export function installSfx() {
   if (sfxOn) return;
   sfxOn = true;
   bus.on(EV.PLAYER_ATTACK, (e) => {
+    if (audioState.muted) return;
     const a = audio(); if (!a) return;
     try { (SFX[e.weapon] || SFX.sword)(a.currentTime, e.kind); } catch (err) { /* 音效失败不影响游戏 */ }
   });

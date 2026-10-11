@@ -51,7 +51,7 @@ export class Enemy {
     this.ctx.groups.enemies.add(this.body);
     this.body.body.setCircle(this.radius).setCollideWorldBounds(true);
 
-    this.view = new ActorView(scene, { texture: o.texture, canvas: o.canvas, x, y, shadow: (o.radius * 2.6) });
+    this.view = new ActorView(scene, { texture: o.texture, canvas: o.canvas, x, y, shadow: (o.radius * 2.6), dust: o.type === 'zomb' });
 
     this.state = 'spawn';
     this.t = 0;
@@ -70,17 +70,42 @@ export class Enemy {
 
   get x() { return this.body.x; }
   get y() { return this.body.y; }
-  get player() { return this.ctx.player; }
-  /** 减速倍率（被法杖打中时 < 1） */
-  get slowFactor() { return this.slowT > 0 ? this.slowF : 1; }
+  /**
+   * 追打的目标。平时是主角；稻草人嘲讽期间（ctx.decoy，见 room/obstacle-fx.js），范围内的近战怪改打稻草人。
+   * 稻草人对象有 x、y、radius、dead、hurt()，和主角一样用。
+   */
+  get player() {
+    const d = this.ctx.decoy;
+    if (d && d.active && d.types.includes(this.type) && Math.hypot(d.x - this.x, d.y - this.y) < d.reach) return d;
+    return this.ctx.player;
+  }
+  /** 减速倍率（被法杖打中、在干草雾里、被定身时 < 1），午夜狂暴时再乘加速 */
+  get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.enraged ? CONFIG.midnight.enrage.spd : 1); }
+
+  /** 减速 pct%，持续 dur 秒（干草雾、Root Snare 用）。pct = 100 就是定身 */
+  applySlow(pct, dur, tint = 0x9a8cff) {
+    const f = Phaser.Math.Clamp(1 - pct / 100, 0, 1);
+    this.slowF = this.slowT > 0 ? Math.min(this.slowF, f) : f;
+    if (this.slowT <= 0) this.view.setBaseTint(tint);
+    this.slowT = Math.max(this.slowT, dur);
+  }
+
+  /** 午夜狂暴：移速、伤害变高，常驻泛红（见 config/levels.js 的 MIDNIGHT） */
+  enrage() {
+    if (this.enraged || this.type === 'king') return;
+    this.enraged = true;
+    this.tintWhenNormal = 0xff9a8a;
+    if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal);
+    this.view.squash(1.25, 0.8, 200);
+  }
 
   distToPlayer() { return Phaser.Math.Distance.Between(this.x, this.y, this.player.x, this.player.y); }
   angleToPlayer() { return Math.atan2(this.player.y - this.y, this.player.x - this.x); }
   /** 和玩家身体边缘之间的距离（像素） */
   gapToPlayer() { return this.distToPlayer() - this.radius - this.player.radius; }
 
-  /** 按逐关变难倍率换算后的伤害 */
-  dmg(base) { return base * this.atkScale; }
+  /** 按逐关变难倍率换算后的伤害（午夜狂暴再乘） */
+  dmg(base) { return base * this.atkScale * (this.enraged ? CONFIG.midnight.enrage.dmg : 1); }
   /** 打玩家一下（自动乘攻击倍率），返回是否真的打中（无敌帧内返回 false） */
   hurtPlayer(base) { return this.player.hurt(this.dmg(base), this.x, this.y); }
 
@@ -110,6 +135,7 @@ export class Enemy {
       this.body.body.setVelocity(this.kbVx, this.kbVy);
     } else {
       if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal ?? null); }
+      if (this.slowT > 0 && this.slowF <= 0) { this.stop(); this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: false, faceX: this.faceX }); this.updateHpBar(dt); return; }
       this.think(dt);
     }
     const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y), moving = spd > 5;
@@ -135,6 +161,7 @@ export class Enemy {
    */
   takeHit(amount, o = {}) {
     if (!this.hittable) return;
+    amount *= this.damageTakenMult ?? 1;
     this.hp -= amount;
     this.view.flash();
     this.view.squash(1.15, 0.85);
@@ -145,13 +172,9 @@ export class Enemy {
       this.kbVy = (Math.sin(o.angle) * cells(o.kb)) / KB_TIME;
       this.onKnockback();
     }
-    if (o.slow) {
-      this.slowT = o.slow.dur;
-      this.slowF = Phaser.Math.Clamp(1 - o.slow.pct / 100, 0, 1);
-      this.view.setBaseTint(0x9a8cff); // 被减速染蓝紫色
-    }
+    if (o.slow) this.applySlow(o.slow.pct, o.slow.dur); // 被减速染蓝紫色
     this.hpBarT = 3;
-    bus.emit(EV.ENEMY_HURT, { enemy: this, amount, crit: !!o.crit });
+    bus.emit(EV.ENEMY_HURT, { enemy: this, amount, crit: !!o.crit, weapon: o.weapon, angle: o.angle });
     if (this.hp <= 0) this.onZeroHp();
   }
 

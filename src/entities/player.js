@@ -1,7 +1,9 @@
 // 主角（公共文件）：移动、瞄准、武器栏、受伤、无敌帧、死亡。
 // 武器的攻击逻辑在 src/weapons/ 里，主角只负责把输入交给当前武器，并把武器图挂在手上。
 // 攻击方向跟鼠标；不攻击时武器常驻在手上，方向跟角色朝向（不跟鼠标转）。
+import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
+import { sfx } from '../core/sfx.js';
 import { run } from '../core/run-state.js';
 import { bus, EV, listen } from '../core/events.js';
 import { ActorView } from '../core/actor-view.js';
@@ -34,7 +36,7 @@ export class Player {
     this.body.body.pushable = false;
     this.body.entity = this;
 
-    this.view = new ActorView(scene, { texture: d.texture, canvas: d.canvas, x, y, shadow: 0.75 });
+    this.view = new ActorView(scene, { texture: d.texture, canvas: d.canvas, x, y, shadow: 0.75, dust: true });
     this.weaponSprite = scene.add.image(x, y, '__DEFAULT').setVisible(false);
 
     this.aim = -Math.PI / 2;
@@ -50,7 +52,16 @@ export class Player {
 
     // 输入
     const kb = scene.input.keyboard;
-    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,Q');
+    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,Q,SPACE');
+    // 闪避翻滚（改版 v3）：dodgeT 翻滚剩余时间，dodgeInv 无敌剩余时间，dodgeCd 冷却
+    this.dodgeT = 0;
+    this.dodgeInv = 0;
+    this.dodgeCd = 0;
+    this.ghostT = 0;
+    // 被打时的击退
+    this.kbT = 0;
+    this.kbVx = 0;
+    this.kbVy = 0;
     this.secondaryQueued = false;
     scene.input.mouse?.disableContextMenu();
     scene.input.on('pointerdown', (p) => { if (p.rightButtonDown()) this.secondaryQueued = true; });
@@ -58,6 +69,9 @@ export class Player {
     this.keys.ONE.on('down', () => run.setActiveSlot(0));
     this.keys.TWO.on('down', () => run.setActiveSlot(1));
     this.keys.Q.on('down', () => run.cycleWeapon(1));
+    // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
+    this.dodgeQueued = false;
+    this.keys.SPACE.on('down', () => { this.dodgeQueued = true; });
 
     // 武器栏：每栏一个武器实例，换武器时重建
     this.weapons = [];
@@ -98,13 +112,23 @@ export class Player {
     const m = Math.hypot(mx, my);
     if (m > 0) { mx /= m; my /= m; }
     const spd = cells(run.moveSpeed()) * this.moveMult;
-    this.body.body.setVelocity(mx * spd, my * spd);
 
     const p = this.scene.input.activePointer;
     // 摄像机放大了 RENDER_SCALE 倍，pointer.worldX/Y 不会自动按摄像机换算，要自己转成世界坐标
     const wp = this.scene.cameras.main.getWorldPoint(p.x, p.y);
     if (!this.aimLocked) this.aim = Math.atan2(wp.y - this.y, wp.x - this.x);
     this.inv -= dt;
+    this.dodgeInv -= dt;
+    this.dodgeCd -= dt;
+
+    // 空格：闪避翻滚（大锤前摇这类锁定瞄准的时候不能滚）
+    if (this.dodgeQueued && this.dodgeT <= 0 && this.dodgeCd <= 0 && !this.aimLocked) {
+      this.startDodge(m > 0 ? mx : this.faceDirX, m > 0 ? my : this.faceDirY);
+    }
+    this.dodgeQueued = false;
+    if (this.dodgeT > 0) { this.updateDodge(dt); return; }
+    if (this.kbT > 0) { this.kbT -= dt; this.body.body.setVelocity(this.kbVx, this.kbVy); }
+    else this.body.body.setVelocity(mx * spd, my * spd);
 
     const attacking = p.leftButtonDown() && p.isDown;
     const w = this.weapon;
@@ -126,6 +150,68 @@ export class Player {
     this.view.update(this.x, this.y + this.radius, dt, { moving: m > 0, faceX: this.faceX, speed: run.moveSpeed() * this.moveMult, dirX, dirY });
     this.updateWeaponSprite();
   }
+
+  /** 开始翻滚：朝 (dx, dy) 冲出 DODGE.dist 格，前 iframe 秒无敌 */
+  startDodge(dx, dy) {
+    const D = CONFIG.dodge, len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    this.dodgeT = D.dur;
+    this.dodgeInv = D.iframe;
+    this.dodgeCd = D.cd;
+    const v = cells(D.dist) / D.dur;
+    this.dodgeVx = dx * v;
+    this.dodgeVy = dy * v;
+    this.dodgeSpin = (Math.abs(dx) > 0.2 ? Math.sign(dx) : this.faceX) * Math.PI * 2;
+    this.faceDirX = dx; this.faceDirY = dy;
+    if (Math.abs(dx) > 0.01) this.faceX = Math.sign(dx);
+    this.kbT = 0;
+    this.ghostT = 0;
+    this.view.squash(1.25, 0.75, 120);
+    this.dust(5);
+    sfx.roll();
+    bus.emit(EV.PLAYER_DODGE, { x: this.x, y: this.y, dirX: dx, dirY: dy });
+  }
+
+  /** 翻滚中：按翻滚速度走，身体转一圈（芜菁甘蓝是圆的，直接滚），留残影，不攻击 */
+  updateDodge(dt) {
+    const D = CONFIG.dodge;
+    this.dodgeT -= dt;
+    this.body.body.setVelocity(this.dodgeVx, this.dodgeVy);
+    const k = Phaser.Math.Clamp(1 - this.dodgeT / D.dur, 0, 1);
+    this.view.fxRot = this.dodgeSpin * Phaser.Math.Easing.Quadratic.Out(k);
+    this.ghostT -= dt;
+    if (this.ghostT <= 0) { this.ghost(); this.ghostT = 0.035; }
+    this.view.setAlpha(1);
+    this.view.update(this.x, this.y + this.radius, dt, { moving: true, faceX: this.faceX, speed: run.moveSpeed(), dirX: this.faceDirX, dirY: this.faceDirY });
+    this.weaponSprite.setVisible(false);
+    if (this.dodgeT <= 0) {
+      this.view.fxRot = 0;
+      this.body.body.setVelocity(0, 0);
+      this.view.squash(1.18, 0.84, 160);
+      this.dust(3);
+    }
+  }
+
+  /** 翻滚残影：当前这一帧的身体，金色半透明，很快淡出 */
+  ghost() {
+    const s = this.view.sprite;
+    const g = this.scene.add.image(s.x, s.y, s.texture.key, s.frame.name)
+      .setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setRotation(s.rotation).setFlipX(s.flipX)
+      .setDepth(s.depth - 1).setTintFill(0xffd36b).setAlpha(0.45);
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 180, onComplete: () => g.destroy() });
+  }
+
+  /** 脚下扬起几团土 */
+  dust(n) {
+    const sc = this.scene, x = this.x, y = this.y + this.radius;
+    for (let i = 0; i < n; i++) {
+      const c = sc.add.circle(x + Phaser.Math.Between(-14, 14), y + Phaser.Math.Between(-4, 4), 5 + Math.random() * 5, 0xc9a77a, 0.7).setDepth(y - 1);
+      sc.tweens.add({ targets: c, x: c.x + Phaser.Math.Between(-22, 22), y: c.y - 6 - Math.random() * 10, scale: 1.8, alpha: 0, duration: 380 + Math.random() * 200, ease: 'Quad.Out', onComplete: () => c.destroy() });
+    }
+  }
+
+  /** 正在翻滚 */
+  get rolling() { return this.dodgeT > 0; }
 
   /** 不攻击时武器的基准方向：跟角色朝向（view.dir + faceX），不跟鼠标 */
   restAim() {
@@ -177,7 +263,7 @@ export class Player {
    * @param {number} [srcY]
    */
   hurt(amount, srcX, srcY) {
-    if (this.dead || this.inv > 0 || amount <= 0) return false;
+    if (this.dead || this.inv > 0 || this.dodgeInv > 0 || amount <= 0) return false;
     if (run.god) { damageNumber(this.scene, this.x, this.y - 40, 0, { color: '#9be29b' }); this.inv = CONFIG.base.iframe; return false; }
     run.damage(amount);
     this.inv = CONFIG.base.iframe;
@@ -185,7 +271,14 @@ export class Player {
     this.view.squash(0.85, 1.15);
     shake(this.scene, 0.15);
     damageNumber(this.scene, this.x, this.y - this.radius - 30, amount, { color: '#e8586a' });
-    if (srcX != null) hurtArc(this.scene, this.x, this.y, srcX, srcY);
+    if (srcX != null) {
+      hurtArc(this.scene, this.x, this.y, srcX, srcY);
+      // 往攻击来源的反方向退一点
+      const K = CONFIG.playerKb, a = Math.atan2(this.y - srcY, this.x - srcX);
+      this.kbT = K.time;
+      this.kbVx = (Math.cos(a) * cells(K.dist)) / K.time;
+      this.kbVy = (Math.sin(a) * cells(K.dist)) / K.time;
+    }
     bus.emit(EV.PLAYER_HURT, { amount, hp: run.hp, maxHp: run.maxHp(), srcX, srcY });
     if (run.hp <= 0) this.die();
     return true;

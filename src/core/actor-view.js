@@ -2,6 +2,8 @@
 // 动画回退规则：清单里有 `${texture}_walk` 就在移动时播放走路动画；没有就用单图 + 代码上下弹跳。站着不动都是单图 + 轻微呼吸缩放。
 // 方向：按移动方向选正面（_walk）、背面（_walk_up）、侧面（_walk_side，朝左镜像），缺哪个方向就用正面。
 // 播走路动画时，代码再叠一层和帧同步的起伏、摇摆、落地压扁，并按移动速度调播放快慢。
+// 改版 v3（动作手感，参数在 config/anim.js）：身体顺着移动方向前倾；起步、急停、每一步落脚时身体像果冻一样弹一下；
+// 左右换向时横向收窄再展开（翻纸片）；开了 dust 的角色落脚扬土；fxRot 让身体绕中心转（主角翻滚）。
 import Phaser from 'phaser';
 import { cells, CONFIG } from '../config/index.js';
 import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand } from './assets.js';
@@ -14,8 +16,8 @@ const WALK_BOB = 0.035, WALK_SWAY = 0.055, WALK_SQUASH = 0.05;
 export class ActorView {
   /**
    * @param {Phaser.Scene} scene
-   * @param {{ texture: string, canvas: number, x?: number, y?: number, shadow?: number }} o
-   *   texture：清单里的图片 key；canvas：立绘画布在画面上的边长（格）；shadow：阴影宽度（格，0 = 不画）
+   * @param {{ texture: string, canvas: number, x?: number, y?: number, shadow?: number, dust?: boolean }} o
+   *   texture：清单里的图片 key；canvas：立绘画布在画面上的边长（格）；shadow：阴影宽度（格，0 = 不画）；dust：落脚扬土
    */
   constructor(scene, o) {
     this.scene = scene;
@@ -39,6 +41,16 @@ export class ActorView {
     this.dir = 'down';
     /** 攻击帧：null = 不在攻击；0～3 = 显示攻击动画的第几帧（由武器的 pose.frame 驱动） */
     this.attackFrame = null;
+    /** 绕身体中心的额外旋转（弧度），主角翻滚用 */
+    this.fxRot = 0;
+    // 手感层的状态：前倾角、上一帧是否在走、转身计时、果冻弹簧（jy 竖直拉伸量、jv 速度）、走到第几步
+    this.lean = 0;
+    this.wasMoving = false;
+    this.turnT = 0;
+    this.jy = 0;
+    this.jv = 0;
+    this.stepIdx = null;
+    this.dust = !!o.dust;
   }
 
   /** 换立绘（例如南瓜王进二阶段），走路动画跟着换 */
@@ -69,8 +81,23 @@ export class ActorView {
    */
   update(x, y, dt, s = {}) {
     this.t += dt;
+    const A = CONFIG.anim, J = A.jelly;
+    const prevFacing = this.facing;
     if (s.faceX) this.facing = s.faceX < 0 ? -1 : 1;
+    if (this.facing !== prevFacing && !this.lying && A.turnTime > 0) this.turnT = A.turnTime;
     this.updateDir(s.dirX || 0, s.dirY || 0);
+    const moving = !!s.moving;
+    // 起步压扁、急停拉长：给果冻弹簧一下
+    if (moving !== this.wasMoving && !this.lying) this.jv += (moving ? -1 : 1) * A.startSquash * 18;
+    this.wasMoving = moving;
+    if (J) {
+      this.jv += (-J.stiff * this.jy - J.damp * this.jv) * dt;
+      this.jy = Phaser.Math.Clamp(this.jy + this.jv * dt, -J.max, J.max);
+    }
+    // 前倾：按移动方向的水平分量，平滑过去
+    const dl = Math.hypot(s.dirX || 0, s.dirY || 0) || 1;
+    const leanGoal = moving && !this.lying ? (A.lean || 0) * ((s.dirX || 0) / dl) : 0;
+    this.lean += (leanGoal - this.lean) * Math.min(1, dt * 12);
     let sx = 1, sy = 1, oy = 0, rot = 0;
     const walkKey = this.walkKey;
     const atkKey = this.attackFrame != null ? attackAnim(this.baseKey, this.dir) : null;
@@ -99,9 +126,16 @@ export class ActorView {
       }
       anims.timeScale = rate;
       this.walkU += dt * rate * anims.currentAnim.frameRate;
+      // 每走一步（半个循环）：果冻弹一下，开了 dust 的扬一点土
+      const step = Math.floor((this.walkU - info.liftFrame) / (n / 2));
+      if (this.stepIdx != null && step !== this.stepIdx) {
+        if (J) this.jv -= J.step * 18;
+        if (this.dust && A.dust) this.puff(x, y);
+      }
+      this.stepIdx = step;
       // 叠加和帧同步的起伏（抬脚最高的帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动。
       // 强度见 CONFIG.anim.overlay（8 帧动画本身画了起伏，默认不叠加）
-      const amp = A.overlay[n] ?? (n > 4 ? 0 : 1);
+      const amp = A.overlayBy?.[this.baseKey] ?? A.overlay[n] ?? (n > 4 ? 0 : 1);
       const lift = 0.5 + 0.5 * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / (n / 2));
       oy = -lift * this.canvasPx * WALK_BOB * amp;
       sy = 1 - WALK_SQUASH * amp * (1 - lift) + 0.02 * amp * lift;
@@ -115,16 +149,34 @@ export class ActorView {
       sx = 1.04 - 0.05 * h;
       rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
     } else {
+      this.stepIdx = null;
       this.showIdle(walkKey);
       const b = Math.sin(this.t * Math.PI * 1.6);
       sy = 1 + 0.025 * b;
       sx = 1 - 0.012 * b;
     }
+    // 手感层叠上去：果冻拉伸（竖着拉长时横着变窄）、转身收窄、前倾
+    if (!this.lying) {
+      sy *= 1 + this.jy;
+      sx *= 1 - this.jy * 0.8;
+      rot += this.lean;
+    }
+    if (this.turnT > 0) {
+      this.turnT -= dt;
+      sx *= 0.3 + 0.7 * Phaser.Math.Clamp(1 - this.turnT / A.turnTime, 0, 1);
+    }
     this.sprite.setFlipX(this.facing < 0);
     const jx = this.jitter ? (Math.random() - 0.5) * 2 * this.jitter : 0;
-    this.sprite.setPosition(x + jx + this.fxOffX, y + oy + this.fxOffY);
+    let px = x + jx + this.fxOffX, py = y + oy + this.fxOffY;
+    if (this.fxRot) {
+      // 绕身体中心转：立绘原点在脚底，把原点挪到「中心转过 fxRot 之后脚底该在的位置」
+      const H = this.canvasPx * 0.42;
+      px += -Math.sin(this.fxRot) * H;
+      py += -H + Math.cos(this.fxRot) * H;
+    }
+    this.sprite.setPosition(px, py);
     this.sprite.setScale(this.baseScale * sx * this.fxScaleX, this.baseScale * sy * this.fxScaleY);
-    if (!this.lying) this.sprite.setRotation(rot);
+    if (!this.lying) this.sprite.setRotation(rot + this.fxRot);
     this.sprite.setDepth(y);
     if (this.shadow) this.shadow.setPosition(x, y);
     if (this.flashUntil && this.scene.time.now >= this.flashUntil) { this.flashUntil = 0; this._applyTint(); }
@@ -163,6 +215,15 @@ export class ActorView {
     if (info) {
       if (this.sprite.texture.key !== walkKey || this.sprite.frame.name !== info.idleFrame) this.sprite.setTexture(walkKey, info.idleFrame);
     } else if (this.sprite.texture.key !== this.texKey) this.sprite.setTexture(this.texKey);
+  }
+
+  /** 落脚扬起的小土团 */
+  puff(x, y) {
+    const sc = this.scene;
+    for (let i = 0; i < 2; i++) {
+      const c = sc.add.circle(x + (Math.random() - 0.5) * this.canvasPx * 0.3, y - 2, 3 + Math.random() * 3, 0xc9a77a, 0.6).setDepth(y - 1);
+      sc.tweens.add({ targets: c, x: c.x + (Math.random() - 0.5) * 20 - this.facing * 8, y: c.y - 4 - Math.random() * 6, scale: 1.7, alpha: 0, duration: 320, ease: 'Quad.Out', onComplete: () => c.destroy() });
+    }
   }
 
   /** 受击闪白 */

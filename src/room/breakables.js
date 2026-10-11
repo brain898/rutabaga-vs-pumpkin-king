@@ -1,4 +1,5 @@
-// 可破坏障碍物（干草捆、木条箱、菜篮、稻草人）。实现 Hittable 接口，挨 hits 下碎。负责人：子 agent D。
+// 可破坏障碍物（干草捆、木条箱、菜篮、稻草人、炸药南瓜）。实现 Hittable 接口，挨 hits 下碎。负责人：子 agent D。
+// 改版 v3：hooks.onHit 返回 true 时这一下不扣耐久（炸药南瓜被点燃）；碎了干什么见 room/obstacle-fx.js。
 import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
@@ -10,7 +11,7 @@ export class Breakable {
   /**
    * @param {Phaser.Scene} scene
    * @param {{key:string,x:number,y:number}} o x、y：脚底中心（像素）
-   * @param {{ onBreak?: (b: Breakable) => void }} hooks
+   * @param {{ onBreak?: (b: Breakable) => void, onHit?: (b: Breakable, opts: object) => boolean }} hooks
    */
   constructor(scene, o, hooks = {}) {
     this.scene = scene;
@@ -31,8 +32,9 @@ export class Breakable {
     this.hooks = hooks;
     this.guard = 0;
 
-    const img = (this.img = scene.add.image(o.x, o.y, tex(scene, o.key)).setOrigin(0.5, 0.95));
-    this.baseScale = cells(def.width) / (imageInfo(o.key)?.w || img.width);
+    const key = def.texture || o.key;
+    const img = (this.img = scene.add.image(o.x, o.y, tex(scene, key)).setOrigin(0.5, 0.95));
+    this.baseScale = cells(def.width) / (imageInfo(key)?.w || img.width);
     img.setScale(this.baseScale).setDepth(o.y);
 
     // 碰撞块：脚下一块看不见的矩形，zone.entity 指回自己
@@ -47,6 +49,7 @@ export class Breakable {
     const now = this.scene.time.now / 1000;
     if (now - this.guard < HIT_GUARD) return;
     this.guard = now;
+    if (this.hooks.onHit?.(this, opts)) return;
     this.hp -= 1;
     if (this.hp <= 0) return this.shatter(opts.angle);
     this.react(opts.angle);

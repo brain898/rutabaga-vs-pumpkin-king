@@ -2,8 +2,8 @@
 // 用法：npm run build && npm run smoke [-- --headed]
 // 截图存到 tools/test/shots/（不进 git）。任何一步失败或控制台有报错，退出码为 1。
 //
-// 流程：标题 → 开始 → 移动 → 挥剑打怪直到清场 → 门打开 → 走进门 → 结算选卡 → 下一个房间
-//       → 死亡（把血设成 1 让怪打）→ GAME OVER → 回标题；最后用 ?room=9 跳到 Boss 房验证通关画面。
+// 流程：标题 → 开始 → 移动 → 挥剑打怪直到清场 → 弹出选卡 → 门打开 → 走进一扇门 → 下一个房间 → 翻滚 → 宝箱房 → 老虎机房 → 午夜
+//       → 死亡（把血设成 1 让怪打）→ GAME OVER → 回标题；最后用 ?boss=1 跳到 Boss 房验证通关画面。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,15 +87,23 @@ async function fightRoom(maxSec = 90, shotMid) {
 
 async function walkTo(x, y, maxSec = 15, until) {
   const t0 = Date.now();
+  let last = null, stuckT = 0, detour = 0, side = 'a';
   while (Date.now() - t0 < maxSec * 1000) {
     if (until && (await until())) break;
     const s = await state();
     if (!s) break;
     const dx = x - s.p.x, dy = y - s.p.y;
     if (Math.hypot(dx, dy) < 10) break;
+    // 卡在障碍物上 0.4 秒没动：横着绕 0.5 秒（主要方向是竖的就左右绕，横的就上下绕）
+    if (last && Math.hypot(s.p.x - last.x, s.p.y - last.y) < 2) stuckT += 50; else stuckT = 0;
+    last = s.p;
+    if (stuckT > 400 && detour <= 0) { detour = 500; side = Math.abs(dy) > Math.abs(dx) ? (Math.random() < 0.5 ? 'a' : 'd') : (Math.random() < 0.5 ? 'w' : 's'); }
     const keys = [];
-    if (dx > 6) keys.push('d'); if (dx < -6) keys.push('a');
-    if (dy > 6) keys.push('s'); if (dy < -6) keys.push('w');
+    if (detour > 0) { keys.push(side); detour -= 50; }
+    else {
+      if (dx > 6) keys.push('d'); if (dx < -6) keys.push('a');
+      if (dy > 6) keys.push('s'); if (dy < -6) keys.push('w');
+    }
     await setKeys(keys);
     await sleep(50);
   }
@@ -160,15 +168,14 @@ try {
   const pk = (await state()).pumpkins;
   log('南瓜数：', pk);
 
-  // 4. 走进门
-  await walkTo(480, 40, 15, async () => (await sceneKey()) !== 'Room');
+  // 4. 清场后自动弹出卡牌三选一（叠在房间上面），选完开门
   await waitScene('Reward');
-  await sleep(400);
+  await sleep(500);
   await shot('06-reward');
   // 先选第一张，再改选第三张（选中可以改），点 Continue 后才生效
-  await clickGame(115, 265);
+  await clickGame(300, 265);
   await sleep(200);
-  await clickGame(465, 265);
+  await clickGame(660, 265);
   await sleep(300);
   const before = await evalDev(() => window.__dev.run.cards.length);
   await shot('07-card-picked');
@@ -178,10 +185,69 @@ try {
   await waitScene('Room');
   const cards = await evalDev(() => window.__dev.run.cards.length);
   check(cards === 1, '点 Continue 后加上一张卡');
+  await sleep(700);
+  await shot('05-cleared-gate-open');
+  // 分岔门：读出每扇门在哪面墙、通向什么
+  const doors = await evalDev(() => { const r = window.__dev.ctx().room; const out = []; for (let i = 0; r.door(i); i++) out.push({ wall: r.door(i).wall, type: r.door(i).node.type }); return out; });
+  log('门：', doors.map((d) => `${d.wall}→${d.type}`).join(', '));
+  check(doors.length >= 1, `开了 ${doors.length} 扇门`);
+  const target = doors.find((d) => d.wall === 'top') || doors[0];
+  const goal = { top: [480, 30], left: [10, 336], right: [950, 336] }[target.wall];
+  // 先走到门前一格，再直走进去（侧门要先对齐高度）
+  if (target.wall !== 'top') await walkTo(target.wall === 'left' ? 120 : 840, 336, 10);
+  await walkTo(goal[0], goal[1], 15, async () => (await evalDev(() => window.__dev.run.roomIndex)) !== 0);
   await sleep(900);
-  const room2 = await evalDev(() => window.__dev.run.roomIndex);
-  check(room2 === 1, `进入下一个房间（roomIndex = ${room2}）`);
+  const room2 = await evalDev(() => ({ i: window.__dev.run.roomIndex, type: window.__dev.run.node.type, entry: window.__dev.run.node.entry }));
+  check(room2.i === 1 && room2.type === target.type, `走进 ${target.wall} 门，进入下一间（roomIndex = ${room2.i}，${room2.type}，从 ${room2.entry} 进）`);
   await shot('08-room2');
+
+  // 闪避翻滚：按空格，0.1 秒内处于无敌、位置往前冲
+  const r0 = await state();
+  const dirKey = r0.p.x > 480 ? 'a' : 'd';
+  await setKeys([dirKey]);
+  await page.keyboard.press('Space');
+  await sleep(60);
+  const roll = await evalDev(() => { const p = window.__dev.ctx().player; return { started: p.rolling || p.dodgeCd > 0, inv: p.dodgeInv > 0 || p.rolling }; });
+  await sleep(150);
+  await setKeys([]);
+  const r1 = await state();
+  check(roll.started && roll.inv && Math.abs(r1.p.x - r0.p.x) > 60, `空格翻滚：翻滚中无敌，x ${r0.p.x | 0} → ${r1.p.x | 0}`);
+
+  // 宝箱房：两把武器，碰一下拿走一把
+  await evalDev(() => window.__dev.goto('treasure'));
+  await sleep(900);
+  await shot('08b-treasure');
+  const stand = await evalDev(() => { const st = window.__dev.ctx().room.special.stands[0]; return { x: st.x, y: st.y, id: st.w.id }; });
+  await walkTo(stand.x, stand.y - 8, 8, async () => (await evalDev(() => window.__dev.run.weapons.filter(Boolean).length)) > 1);
+  const ws = await evalDev(() => window.__dev.run.weapons.map((w) => w && w.id));
+  check(ws.includes(stand.id), `宝箱房拿到 ${stand.id}（武器栏 ${ws.join('/')}）`);
+
+  // 老虎机房：走过去按 E 打开老虎机，Leave 关掉
+  await evalDev(() => { window.__dev.run.addPumpkins(6); window.__dev.goto('slots'); });
+  await sleep(900);
+  await walkTo(480, 400, 8);
+  await page.keyboard.press('e');
+  await waitScene('Reward');
+  await sleep(300);
+  await clickGame(370, 588);
+  await sleep(2200);
+  await shot('08c-slots');
+  const spun = await evalDev(() => window.__dev.run.slotCount);
+  check(spun === 1, `老虎机能拉（slotCount = ${spun}）`);
+  // 抽中第三把武器、两栏都满时会弹「替换哪一把」，点放弃
+  if (await evalDev(() => window.__dev.game.scene.getScene('Reward').rewardUI?.pending)) { await clickGame(480, 420); await sleep(300); }
+  await clickGame(600, 588);
+  await waitScene('Room');
+  check(true, '老虎机房：按 E 打开，Leave 回到房间');
+
+  // 午夜：拨到还差 1 秒，进一间战斗房，时钟到点后怪狂暴
+  await evalDev(() => window.__dev.goto('combat'));
+  await sleep(700);
+  await evalDev(() => window.__dev.midnight());
+  await sleep(1600);
+  const mid = await evalDev(() => ({ m: window.__dev.run.clock.midnight, rage: window.__dev.ctx().enemies.filter((e) => e.alive).every((e) => e.enraged) }));
+  await shot('08d-midnight');
+  check(mid.m && mid.rage, `午夜时钟到点，怪全部狂暴（midnight = ${mid.m}）`);
 
   // 武器栏：拿第二把武器、按 1 切回
   await evalDev(() => window.__dev.give('axe'));
@@ -209,12 +275,12 @@ try {
   await sleep(300);
   await shot('09-gameover');
   check(true, '主角死亡 → GAME OVER');
-  await clickGame(480, 430);
+  await clickGame(480, 484);
   await waitScene('Title');
   check(true, '返回标题');
 
   // 6. Boss 房 → 通关画面
-  await page.goto(base + '?room=9&god=1');
+  await page.goto(base + '?boss=1&god=1');
   await waitScene('Room');
   await sleep(1200);
   await shot('10-boss-room');

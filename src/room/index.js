@@ -1,26 +1,37 @@
-// 房间：地面、可活动边界、障碍物、出口门、出生点、掉落物。负责人：子 agent D。
-// RoomScene 只调用 buildRoom() 和返回对象上的方法，内部怎么摆、怎么画由 D 决定。
+// 房间：地面、可活动边界、障碍物、分岔门、出生点、掉落物、宝箱房和老虎机房。负责人：子 agent D（改版 v3 由主 agent 改）。
+// RoomScene 只调用 buildRoom() 和返回对象上的方法，内部怎么摆、怎么画由这里决定。
 import Phaser from 'phaser';
 import { CONFIG, GAME_W, GAME_H, RENDER_SCALE, cells } from '../config/index.js';
+import { run } from '../core/run-state.js';
 import { tex, imageInfo, hasImage } from '../core/assets.js';
 import { DEPTH } from '../core/actor-view.js';
+import { DOOR_INFO, doorKind } from '../core/route.js';
+import { floatText } from '../core/fx.js';
 import { setupPickups } from './pickups.js';
 import { Breakable } from './breakables.js';
+import { setupObstacleFx } from './obstacle-fx.js';
 import { BREAKABLE_DROPS } from '../config/room.js';
+
+/** 三面墙，门按这个顺序分配 */
+const WALLS = ['top', 'left', 'right'];
+/** 从某面墙的门出去，下一间从哪一边进来 */
+export const ENTRY_OF = { top: 'bottom', left: 'right', right: 'left' };
 
 /**
  * 搭一个房间。
  * @param {Phaser.Scene} scene RoomScene（scene.ctx 已创建）
- * @param {object} info ROOMS[i]：{ index, level, room, boss, ground, spawns, levelName }
+ * @param {object} info 当前房间节点（run.roomInfo，见 core/route.js）
  * @returns {RoomApi}
  *
  * @typedef {object} RoomApi
  * @property {{left:number,top:number,right:number,bottom:number}} bounds 可活动范围（像素）
- * @property {{x:number,y:number}} playerStart 主角出生点（像素）
- * @property {() => void} openGate 清场后由 RoomScene 调用
- * @property {(player: object) => boolean} isAtExit 门开着且主角走到门口
+ * @property {{x:number,y:number}} playerStart 主角出生点（像素，按进门方向）
+ * @property {string[]} freeWalls 这间房能开门的墙（入口那面不开）
+ * @property {(options: object[]) => void} setDoors 摆门（下一间的节点数组，最多 freeWalls.length 个），门先锁着，门上标着通向哪
+ * @property {() => void} openGate 清场后由 RoomScene 调用，打开所有门
+ * @property {(player: object) => number} isAtExit 主角走进了第几扇门（门开着才算），没有返回 -1
  * @property {(minDistFrom: {x:number,y:number}, minDist: number) => {x:number,y:number}} spawnPoint 随机出生点
- * @property {(dt: number) => void} update 每帧调用（掉落物吸附、拾取）
+ * @property {(dt: number) => void} update 每帧调用（掉落物、障碍物效果、宝箱台、老虎机提示）
  */
 export function buildRoom(scene, info) {
   const R = CONFIG.room, ctx = scene.ctx;
@@ -51,21 +62,23 @@ export function buildRoom(scene, info) {
   }
 
   const pickups = setupPickups(scene);
+  const fx = setupObstacleFx(scene, pickups);
 
   // ---------- 障碍物 ----------
-  // 打不碎的：画面是一张图，碰撞是脚下一块看不见的矩形。打得碎的：Breakable（hits 下碎，可能掉心或南瓜）
+  // 打不碎的：画面是一张图，碰撞是脚下一块看不见的矩形。打得碎的：Breakable（hits 下碎，kind 决定碎了干什么）
   const obstacles = [];
-  const layout = info.boss ? CONFIG.bossLayout : CONFIG.layouts[info.index % CONFIG.layouts.length];
-  const drops = BREAKABLE_DROPS;
+  const layout = info.boss ? CONFIG.bossLayout : pickTemplate(info).obstacles;
   for (const o of layout) {
     const def = CONFIG.obstacles[o.key];
     const x = cells(o.x), y = cells(o.y);
     if (!def.solid) {
       const b = new Breakable(scene, { key: o.key, x, y }, {
         onBreak: (br) => {
-          if (Math.random() * 100 < drops.pumpkin) pickups.spawn('pumpkin', br.x - 12, br.y + 8, br.x, br.y - br.h);
-          if (Math.random() * 100 < drops.heart) pickups.spawn('heart', br.x + 14, br.y + 10, br.x, br.y - br.h);
+          if (fx.onBreak(br)) return; // loot、hay、bomb 等自己处理掉落
+          if (Math.random() * 100 < BREAKABLE_DROPS.pumpkin) pickups.spawn('pumpkin', br.x - 12, br.y + 8, br.x, br.y - br.h);
+          if (Math.random() * 100 < BREAKABLE_DROPS.heart) pickups.spawn('heart', br.x + 14, br.y + 10, br.x, br.y - br.h);
         },
+        onHit: (br) => fx.onHit(br),
       });
       obstacles.push({ key: o.key, breakable: b });
       continue;
@@ -82,63 +95,149 @@ export function buildRoom(scene, info) {
     .filter((o) => !o.breakable || o.breakable.hittable)
     .map((o) => (o.breakable ? { x: o.breakable.x, y: o.breakable.y, w: o.breakable.w, h: o.breakable.h } : { x: o.x, y: o.y - o.h / 2, w: o.w, h: o.h }));
 
-  // ---------- 出口门：上边正中 ----------
-  const gx = cells(R.gate.x), gy = bounds.top + 8;
-  const gate = scene.add.image(gx, gy, tex(scene, 'gate_closed')).setOrigin(0.5, 1);
-  const gateScale = cells(R.gate.width) / (imageInfo('gate_closed')?.w || gate.width);
-  gate.setScale(gateScale).setDepth(bounds.top);
+  // ---------- 门 ----------
+  const entry = info.entry || 'bottom';
+  const freeWalls = WALLS.filter((w) => w !== entry);
+  const gateTop = { x: cells(R.doors.top.x), y: bounds.top + 8 };
+  const gateScale = cells(R.gate.width) / (imageInfo('gate_closed')?.w || 384);
+  const sideScale = cells(R.sideDoorWidth) / (imageInfo('gate_closed')?.w || 384);
+  const sideH = (imageInfo('gate_closed')?.h || 237) * sideScale;
+  const doorY = cells(R.doors.left.y);
+  // 有专门的侧门图（左墙，右墙镜像）就用它；没有就把上门的图转 90°
+  const SG = R.sideGate, sideArt = hasImage(scene, 'gate_side_closed') && hasImage(scene, 'gate_side_open');
+  const sgScale = cells(SG.height) / (imageInfo('gate_side_closed')?.h || 384);
+  const sideGeom = (wall) => sideArt
+    ? { x: wall === 'left' ? bounds.left - 4 : bounds.right + 4, y: doorY, rot: 0, ox: wall === 'left' ? SG.postX : 1 - SG.postX, oy: SG.gapY, scale: sgScale, flip: wall === 'right', arrow: wall === 'left' ? Math.PI : 0, art: true }
+    : wall === 'left'
+      ? { x: bounds.left + sideH / 2 - 4, y: doorY, rot: -Math.PI / 2, ox: 0.5, oy: 0.5, scale: sideScale, arrow: Math.PI }
+      : { x: bounds.right - sideH / 2 + 4, y: doorY, rot: Math.PI / 2, ox: 0.5, oy: 0.5, scale: sideScale, arrow: 0 };
+  /** 主角在门洞多大范围内碰到侧墙算进门（像素，离门中心） */
+  const sideReach = sideArt ? cells(SG.gap) / 2 : cells(R.sideDoorWidth) * 0.35;
+  /** 每面墙的门：画在哪、怎么转、主角走到哪算进门 */
+  const doorGeom = {
+    top: { x: gateTop.x, y: gateTop.y, rot: 0, ox: 0.5, oy: 1, scale: gateScale, arrow: -Math.PI / 2 },
+    left: sideGeom('left'),
+    right: sideGeom('right'),
+  };
+  /** @type {{ wall: string, node: object, img: Phaser.GameObjects.Image, badge: any }[]} */
+  const doors = [];
   let gateOpen = false;
 
-  function openGateFx() {
-    // 开门图叠在关门图上渐显，关门图（藤蔓、锁）渐隐
-    const opened = scene.add.image(gx, gy, tex(scene, 'gate_open', 'gate_closed')).setOrigin(0.5, 1)
-      .setScale(gateScale).setDepth(bounds.top + 1).setAlpha(0);
-    scene.tweens.add({ targets: gate, alpha: 0, scaleX: gateScale * 1.04, duration: 260 });
-    scene.tweens.add({ targets: opened, alpha: 1, duration: 260, onComplete: () => gate.destroy() });
-    scene.tweens.add({ targets: opened, scaleX: gateScale * 1.06, scaleY: gateScale * 1.06, duration: 140, yoyo: true });
+  function drawGate(wall, closed) {
+    const g = doorGeom[wall];
+    const key = g.art ? (closed ? 'gate_side_closed' : 'gate_side_open') : closed ? 'gate_closed' : 'gate_open';
+    // 侧门图按下面那根柱子的底排深度，主角站在门前能挡住它
+    const depth = wall === 'top' ? bounds.top : g.art ? g.y + cells(SG.height) * (1 - SG.gapY) : g.y - 40;
+    return scene.add.image(g.x, g.y, tex(scene, key, 'gate_closed'))
+      .setOrigin(g.ox, g.oy).setScale(g.scale).setRotation(g.rot).setFlipX(!!g.flip).setDepth(depth);
+  }
+
+  // 上方地面图里本来就有一个缺口：没有上门时用一扇锁死的门盖住
+  let topSeal = null;
+  function sealTop() {
+    if (topSeal || doors.some((d) => d.wall === 'top')) return;
+    topSeal = drawGate('top', true).setTint(0x8a7a80);
+  }
+
+  function setDoors(options) {
+    const walls = options.length === 1 && freeWalls.includes('top') ? ['top'] : freeWalls.slice(0, options.length);
+    // 两扇门且有上门时，用上 + 一侧，看起来更像岔路
+    if (options.length === 2 && freeWalls.length === 3) walls.splice(0, 2, 'left', 'right');
+    options.forEach((node, i) => {
+      const wall = walls[i];
+      if (!wall) return;
+      const img = drawGate(wall, true);
+      const badge = doorBadge(scene, wall, doorGeom[wall], node, bounds);
+      doors.push({ wall, node, img, badge });
+    });
+    sealTop();
+  }
+
+  function openDoorFx(d) {
+    const g = doorGeom[d.wall];
+    // 侧门：先用泥地色盖住门洞里那段栅栏，看起来真的打开了
+    if (g.art) {
+      // 只盖栅栏那一窄条（柱子中线左右各 15 像素），外面的草地不动
+      const gap = cells(SG.gap), w = 30;
+      const patch = scene.add.graphics().setDepth(DEPTH.ground + 2).setAlpha(0);
+      patch.fillStyle(SG.dirt, 1).fillRoundedRect(g.x - w / 2 + (d.wall === 'left' ? 4 : -4), g.y - gap / 2, w, gap, 8);
+      scene.tweens.add({ targets: patch, alpha: 1, duration: 260 });
+    }
+    const opened = drawGate(d.wall, false).setAlpha(0), old = d.img;
+    opened.setDepth(old.depth + 1);
+    scene.tweens.add({ targets: old, alpha: 0, duration: 260, onComplete: () => old.destroy() });
+    scene.tweens.add({ targets: opened, alpha: 1, duration: 260 });
+    scene.tweens.add({ targets: opened, scaleX: g.scale * 1.06, scaleY: g.scale * 1.06, duration: 140, yoyo: true, onComplete: () => opened.setScale(g.scale) });
+    d.img = opened;
 
     // 藤蔓碎叶：绿叶和紫刺从门上掉下来
-    for (let i = 0; i < 16; i++) {
+    const span = cells(d.wall === 'top' ? R.gate.width : R.sideDoorWidth) / 2;
+    for (let i = 0; i < 14; i++) {
       const leaf = Math.random() < 0.7;
-      const px = gx + Phaser.Math.Between(-cells(R.gate.width) / 2, cells(R.gate.width) / 2), py = gy - Phaser.Math.Between(10, 70);
-      const p = scene.add.ellipse(px, py, leaf ? 9 : 5, leaf ? 5 : 9, leaf ? 0x4f9a3a : 0x7a3a8f).setDepth(bounds.top + 2).setAngle(Math.random() * 180);
+      const along = Phaser.Math.Between(-span, span);
+      const px = d.wall === 'top' ? g.x + along : g.x, py = d.wall === 'top' ? g.y - Phaser.Math.Between(10, 70) : g.y + along;
+      const p = scene.add.ellipse(px, py, leaf ? 9 : 5, leaf ? 5 : 9, leaf ? 0x4f9a3a : 0x7a3a8f).setDepth(DEPTH.hud - 30).setAngle(Math.random() * 180);
       scene.tweens.add({
         targets: p, x: px + Phaser.Math.Between(-30, 30), y: py + Phaser.Math.Between(40, 90), angle: p.angle + Phaser.Math.Between(-200, 200),
         alpha: 0, duration: 600 + Math.random() * 400, ease: 'Quad.In', onComplete: () => p.destroy(),
       });
     }
     // 光晕：门后透出暖光，一直轻轻呼吸
-    const glow = softGlow(scene, gx, gy - 30, cells(R.gate.width) * 1.5, 0xffc050, 0).setDepth(bounds.top + 2);
+    const gx = d.wall === 'top' ? g.x : g.x, gy = d.wall === 'top' ? g.y - 30 : g.y;
+    const glow = softGlow(scene, gx, gy, cells(R.gate.width) * 1.5, 0xffc050, 0).setDepth(DEPTH.hud - 31);
     scene.tweens.add({ targets: glow, alpha: 0.55, duration: 300 });
     scene.tweens.add({ targets: glow, scale: glow.scaleX * 1.12, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 300 });
 
-    // 提示：门口一对向上的箭头，上下晃，往门里指
-    const H = R.gateHint, hy = gy + cells(H.offsetY);
-    const arrows = [0, 26].map((dy, i) => scene.add.triangle(gx, hy + dy, 0, 14, 16, 14, 8, 0, H.color, i === 0 ? 1 : 0.55)
-      .setStrokeStyle(3, 0x1a1020).setScale(1.6).setDepth(DEPTH.hud - 10));
-    scene.tweens.add({ targets: arrows, y: `-=${cells(H.bob)}`, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    arrows.forEach((a) => { a.setAlpha(0); scene.tweens.add({ targets: a, alpha: a.fillAlpha, duration: 300, delay: 250 }); });
+    // 提示：门口一对指向门的箭头，前后晃
+    const H = R.gateHint, dir = g.arrow, back = cells(H.offsetY);
+    const ax = d.wall === 'top' ? g.x : d.wall === 'left' ? bounds.left + back + 10 : bounds.right - back - 10;
+    const ay = d.wall === 'top' ? g.y + back : g.y + cells(0.95);
+    const arrows = [0, 26].map((k, i) => scene.add.triangle(ax - Math.cos(dir) * k, ay - Math.sin(dir) * k, 0, 14, 16, 14, 8, 0, H.color, i === 0 ? 1 : 0.55)
+      .setStrokeStyle(3, 0x1a1020).setScale(1.6).setRotation(dir + Math.PI / 2).setDepth(DEPTH.hud - 10).setAlpha(0));
+    scene.tweens.add({ targets: arrows, x: `+=${Math.cos(dir) * cells(H.bob)}`, y: `+=${Math.sin(dir) * cells(H.bob)}`, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    arrows.forEach((a, i) => scene.tweens.add({ targets: a, alpha: i === 0 ? 1 : 0.55, duration: 300, delay: 250 }));
+    d.badge?.light();
   }
 
+  // ---------- 宝箱房、老虎机房 ----------
+  const special = info.type === 'treasure' ? setupTreasure(scene, bounds) : info.type === 'slots' ? setupSlots(scene, ctx) : null;
+
+  // ---------- 教学提示（每局第一间） ----------
+  if (info.layout === 'tutorial' && info.level === 1) floorHints(scene);
+
   // ---------- 进入新一关时的关卡名 ----------
-  if (info.room === 1 && info.levelName) showLevelBanner(scene, info);
+  if (info.depth === 0 && info.levelName) showLevelBanner(scene, info);
+
+  const entryPos = R.entries[entry] || R.entries.bottom;
 
   return {
     bounds,
     obstacles,
     pickups,
-    playerStart: { x: cells(R.playerStart.x), y: cells(R.playerStart.y) },
+    freeWalls,
+    special,
+    playerStart: { x: cells(entryPos.x), y: cells(entryPos.y) },
+
+    setDoors,
 
     openGate() {
       if (gateOpen) return;
       gateOpen = true;
-      openGateFx();
+      doors.forEach(openDoorFx);
     },
 
     isAtExit(player) {
-      if (!gateOpen) return false;
-      return player.y - player.radius <= bounds.top + 6 && Math.abs(player.x - gx) < cells(R.gate.width) * 0.35;
+      if (!gateOpen) return -1;
+      const r = player.radius;
+      return doors.findIndex((d) => {
+        if (d.wall === 'top') return player.y - r <= bounds.top + 6 && Math.abs(player.x - gateTop.x) < cells(R.gate.width) * 0.35;
+        if (Math.abs(player.y - doorY) > sideReach) return false;
+        return d.wall === 'left' ? player.x - r <= bounds.left + 6 : player.x + r >= bounds.right - 6;
+      });
     },
+
+    /** 第 i 扇门通向哪、在哪面墙 */
+    door(i) { return doors[i]; },
 
     spawnPoint(from, minDist) {
       const rects = blockers();
@@ -153,12 +252,185 @@ export function buildRoom(scene, info) {
       return best || { x: (bounds.left + bounds.right) / 2, y: bounds.top + 80 };
     },
 
-    update(dt) { pickups.update(dt); },
+    update(dt) {
+      pickups.update(dt);
+      fx.update(dt);
+      special?.update(dt);
+    },
   };
 }
 
+/** 按这间刷的怪抽一个房间模板（见 config/room.js 的 TEMPLATES），不和上一间重复 */
+let lastTemplate = null;
+function pickTemplate(info) {
+  const T = CONFIG.templates;
+  if (info.layout && T[info.layout]) return (lastTemplate = info.layout, T[info.layout]);
+  if (!info.fight) return T.calm;
+  const s = info.spawns || {}, n = Object.values(s).reduce((a, b) => a + b, 0);
+  const want = new Set();
+  if (s.zomb) want.add('zomb');
+  if (s.witch || s.skel) want.add('ranged');
+  if ((s.vamp || 0) >= 3 || n >= 5) want.add('swarm');
+  const names = Object.keys(T).filter((k) => k !== lastTemplate && T[k].tags.some((t) => want.has(t)));
+  const pool = names.length ? names : Object.keys(T).filter((k) => k !== lastTemplate && T[k].tags.includes('any'));
+  // 匹配的模板和通用模板混着抽，匹配的权重 2
+  const weighted = [...pool.flatMap((k) => [k, k]), ...Object.keys(T).filter((k) => k !== lastTemplate && T[k].tags.includes('any') && !pool.includes(k))];
+  lastTemplate = weighted[Math.floor(Math.random() * weighted.length)];
+  return T[lastTemplate];
+}
+
+/** 门上的牌子：图标 + 文字，告诉玩家这扇门通向什么房间 */
+function doorBadge(scene, wall, g, node, bounds) {
+  const k = doorKind(node), d = DOOR_INFO[k] || DOOR_INFO.combat;
+  // 上门的牌子放在门右边（门正下方要留给箭头），侧门的牌子放在门上方
+  const x = wall === 'top' ? g.x + cells(2.1) : wall === 'left' ? bounds.left + 64 : bounds.right - 64;
+  const y = wall === 'top' ? bounds.top + 22 : g.art ? g.y - cells(CONFIG.room.sideGate.height) * CONFIG.room.sideGate.gapY - 26 : g.y - cells(1.55);
+  const label = k === 'descend' ? `NEXT: ${node.levelName}` : d.label;
+  const t = scene.add.text(0, 14, label, {
+    fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '12px', fontStyle: 'bold', color: d.color,
+    stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center', wordWrap: { width: 120 },
+  }).setOrigin(0.5, 0);
+  const key = tex(scene, d.icon, 'pickup_pumpkin');
+  const ic = scene.add.image(0, 0, key);
+  const info = imageInfo(key) || { w: ic.width, h: ic.height };
+  ic.setScale(30 / Math.max(info.w, info.h));
+  if (k === 'elite' || k === 'guard') ic.setTint(0xff8a8a);
+  const w = Math.max(54, t.width + 14), h = 34 + t.height;
+  const bg = scene.add.graphics();
+  bg.fillStyle(0x1d140f, 0.78).fillRoundedRect(-w / 2, -20, w, h, 8).lineStyle(2, 0x6b3f22, 1).strokeRoundedRect(-w / 2, -20, w, h, 8);
+  const c = scene.add.container(x, y, [bg, ic, t]).setDepth(DEPTH.hud - 40).setAlpha(0.82);
+  scene.tweens.add({ targets: ic, y: -3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  return {
+    container: c,
+    light() {
+      c.setAlpha(1);
+      scene.tweens.add({ targets: c, scale: { from: 1.25, to: 1 }, duration: 300, ease: 'Back.Out' });
+    },
+  };
+}
+
+/** 宝箱房：两个树桩台子，各放一把武器，碰一下拿走，另一把消失；武器栏满了就和手上那把交换 */
+function setupTreasure(scene, bounds) {
+  const ctx = scene.ctx;
+  const owned = new Set(run.weapons.filter(Boolean).map((w) => w.id));
+  let ids = CONFIG.weaponIds.filter((id) => !owned.has(id)).sort(() => Math.random() - 0.5).slice(0, 2);
+  // 没有没拿过的武器了：给已有武器的强化版
+  while (ids.length < 2) ids.push(CONFIG.weaponIds[Math.floor(Math.random() * CONFIG.weaponIds.length)]);
+  const enhIdx = Math.random() * 100 < CONFIG.route.treasureEnhChance ? Math.floor(Math.random() * 2) : -1;
+  const spots = [{ x: 5.8, y: 5.3 }, { x: 9.2, y: 5.3 }];
+  let taken = false;
+  const stands = ids.map((id, i) => {
+    const enh = i === enhIdx || owned.has(id);
+    const x = cells(spots[i].x), y = cells(spots[i].y);
+    const base = scene.add.image(x, y, tex(scene, 'obs_stump')).setOrigin(0.5, 0.95);
+    base.setScale(cells(1.1) / (imageInfo('obs_stump')?.w || base.width)).setDepth(y);
+    const glow = softGlow(scene, x, y - cells(1.1), cells(1.8), enh ? 0xffd36b : 0xffb060, 0.5).setDepth(y + 1);
+    const item = scene.add.image(x, y - cells(1.1), '__DEFAULT').setDepth(y + 2);
+    const label = scene.add.text(x, y + 10, '', {
+      fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffd36b',
+      stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center',
+    }).setOrigin(0.5, 0).setDepth(DEPTH.hud - 40);
+    const st = { x, y, base, glow, item, label, w: { id, enh }, cool: 0, inside: false };
+    show(st);
+    scene.tweens.add({ targets: item, y: item.y - 8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    scene.tweens.add({ targets: glow, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
+    return st;
+  });
+  function show(st) {
+    if (!st.w) { st.item.setVisible(false); st.label.setText(''); st.glow.setVisible(false); return; }
+    const key = tex(scene, st.w.enh ? `weapon_${st.w.id}_plus` : `weapon_${st.w.id}`, `weapon_${st.w.id}`);
+    st.item.setTexture(key).setVisible(true).setRotation(-Math.PI / 4);
+    const ii = imageInfo(key) || { w: st.item.width, h: st.item.height };
+    st.item.setScale(cells(1.05) / Math.max(ii.w, ii.h));
+    st.label.setText(`${CONFIG.weapons[st.w.id].name.toUpperCase()}${st.w.enh ? '\n(enhanced)' : ''}`);
+    st.glow.setVisible(true);
+  }
+  const title = scene.add.text(GAME_W / 2, bounds.top + cells(1.6), 'Take one weapon', {
+    fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#ffd36b',
+    stroke: '#1a1020', strokeThickness: 5, resolution: RENDER_SCALE,
+  }).setOrigin(0.5).setDepth(DEPTH.hud - 40);
+  return {
+    stands,
+    update(dt) {
+      const p = ctx.player;
+      if (!p || p.dead) return;
+      for (const st of stands) {
+        st.cool -= dt;
+        const near = Math.hypot(p.x - st.x, p.y - (st.y - 8)) < cells(0.7);
+        if (near && !st.inside && st.cool <= 0 && st.w) take(st);
+        st.inside = near;
+      }
+    },
+  };
+  function take(st) {
+    const w = st.w, r = run.giveWeapon(w.id, w.enh);
+    const p = ctx.player;
+    if (r.result === 'duplicate') { floatText(scene, p.x, p.y - 60, 'Already yours', '#bfae98'); st.cool = 1; return; }
+    if (r.result === 'full') {
+      const slot = run.activeSlot, old = run.weapons[slot];
+      run.replaceWeapon(slot, w.id, w.enh);
+      st.w = old ? { ...old } : null;
+      floatText(scene, p.x, p.y - 60, `Swapped for ${CONFIG.weapons[w.id].name}`, '#ffd36b');
+    } else {
+      st.w = null;
+      if (r.slot >= 0) run.setActiveSlot(r.slot);
+      floatText(scene, p.x, p.y - 60, `+ ${CONFIG.weapons[w.id].name}`, '#ffd36b');
+    }
+    st.cool = 0.8;
+    show(st);
+    p.view.squash(1.2, 0.85);
+    if (!taken) {
+      taken = true;
+      title.setText('');
+      // 另一把消失
+      for (const o of stands) if (o !== st && o.w) {
+        o.w = null;
+        scene.tweens.add({ targets: [o.item, o.glow, o.label], alpha: 0, duration: 400, onComplete: () => show(o) });
+      }
+    }
+  }
+}
+
+/** 老虎机房：房间中间一台老虎机，走过去按 E 打开（RoomScene.openSlots） */
+function setupSlots(scene, ctx) {
+  const x = cells(7.5), y = cells(5.2);
+  const key = tex(scene, 'slot_machine');
+  const m = scene.add.image(x, y, key).setOrigin(0.5, 0.95);
+  m.setScale(cells(2.0) / (imageInfo('slot_machine')?.h || m.height)).setDepth(y);
+  const glow = softGlow(scene, x, y - cells(1), cells(3), 0xffb040, 0.35).setDepth(y - 1);
+  scene.tweens.add({ targets: glow, alpha: 0.15, duration: 700, yoyo: true, repeat: -1 });
+  const zone = scene.add.zone(x, y - cells(0.25), cells(1.3), cells(0.5));
+  ctx.groups.solids.add(zone);
+  const hint = scene.add.text(x, y + 14, 'E: spin (2 pumpkins)', {
+    fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#ff9a2e',
+    stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE,
+  }).setOrigin(0.5, 0).setDepth(DEPTH.hud - 40).setAlpha(0.6);
+  let pressed = false;
+  scene.input.keyboard.addKey('E').on('down', () => { pressed = true; });
+  return {
+    update() {
+      const p = ctx.player;
+      const near = p && !p.dead && Math.hypot(p.x - x, p.y - y) < cells(1.7);
+      hint.setAlpha(near ? 1 : 0.55).setText(`E: spin (${CONFIG.drops.slotBase + CONFIG.drops.slotInc * run.slotCount} pumpkins)`);
+      if (near && pressed) scene.openSlots?.();
+      pressed = false;
+    },
+  };
+}
+
+/** 第一间房地上的操作提示 */
+function floorHints(scene) {
+  const mk = (x, y, str, size, color) => scene.add.text(x, y, str, {
+    fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color,
+    stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center',
+  }).setOrigin(0.5).setDepth(DEPTH.ground + 3).setAlpha(0.8);
+  mk(GAME_W / 2, cells(5.75), 'Smack a pumpkin bomb when monsters are near it', 13, '#ff9a2e');
+  mk(GAME_W / 2, cells(6.5), 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
+  mk(GAME_W / 2, cells(7.1), 'Clear the room, then pick a door. Beat the clock to midnight!', 13, '#bfae98');
+}
+
 /** 柔边光晕：径向渐变贴图（只生成一次）+ 叠加混合 */
-function softGlow(scene, x, y, size, color, alpha) {
+export function softGlow(scene, x, y, size, color, alpha) {
   if (!scene.textures.exists('room_glow')) {
     const c = scene.textures.createCanvas('room_glow', 128, 128), g = c.context.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');

@@ -11,5 +11,14 @@ export const BASE = {
   hpHeal: 'gain',   // 加上限时当前血量：'gain' 一起加上增加的部分 / 'none' 不变
 };
 
+/**
+ * 闪避翻滚（改版 v3，空格键）【建议】：dur 秒内冲出 dist 格，前 iframe 秒无敌，冷却 cd 秒。
+ * 没按方向键时朝角色当前朝向滚。翻滚中不能攻击。
+ */
+export const DODGE = { dist: 2.5, dur: 0.22, iframe: 0.3, cd: 0.7 };
+
+/** 主角被打时的击退（格、秒） */
+export const PLAYER_KNOCKBACK = { dist: 0.3, time: 0.1 };
+
 /** 主角显示：radius 碰撞半径（格，测试机 18px ÷ 60 = 0.3），canvas 立绘画布显示边长（格） */
 export const PLAYER_DISPLAY = { texture: 'hero', radius: 0.3, canvas: 1.5 };

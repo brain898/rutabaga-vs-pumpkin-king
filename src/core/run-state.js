@@ -1,14 +1,22 @@
 // 本局状态（一局 = 从开始到死亡或通关）。所有跨房间保留的数据都在这里，场景切换不会丢。
 // 修改状态请用这里的方法，它们会发事件通知 HUD 等模块；不要直接改字段。
-import { CONFIG, ROOMS } from '../config/index.js';
+import { CONFIG } from '../config/index.js';
 import { bus, EV } from './events.js';
+import { firstNode, levelCfg } from './route.js';
 
 class RunState {
   constructor() { this.reset(); }
 
   reset() {
-    /** 当前房间序号 0～8 */
+    /** 当前房间节点（见 core/route.js）；roomIndex = 本局第几间（0 起，统计和调试用） */
+    this.node = firstNode(1);
     this.roomIndex = 0;
+    /** 本关已经出现过的宝箱房、老虎机房次数（限制每关最多几次） */
+    this.levelUsed = {};
+    /** 午夜时钟：t 已走秒数，limit 这一关的总秒数，midnight 是否已经到了午夜 */
+    this.clock = { t: 0, limit: levelCfg(1).midnight, midnight: false };
+    /** 已拿的行为卡 { jack: true, ... } */
+    this.perks = {};
     /** 卡牌加成，单位 %。hpMul 只在 hpMode = 'mul' 时用 */
     this.buffs = { hp: 0, hpMul: 1, crit: 0, spd: 0, atk: 0, aspd: 0 };
     this.hp = CONFIG.base.pHp;
@@ -27,14 +35,50 @@ class RunState {
   }
 
   // ---------- 房间 ----------
-  get roomInfo() { return ROOMS[this.roomIndex]; }
-  get level() { return this.roomInfo.level; }
-  get isLastRoom() { return this.roomIndex >= ROOMS.length - 1; }
+  /** 当前房间信息（= node，另外带上 index 和 room 两个旧字段） */
+  get roomInfo() { return Object.assign(this.node, { index: this.roomIndex, room: this.node.depth + 1 }); }
+  get level() { return this.node.level; }
+  get isLastRoom() { return this.node.boss; }
+
+  /**
+   * 走进一扇门：换到下一个房间节点。entry = 从哪一边进来。换关时午夜时钟和本关计数重置。
+   * @param {object} node core/route.js 造的节点
+   * @param {'bottom'|'left'|'right'} entry
+   */
+  enterNode(node, entry = 'bottom') {
+    if (node.level !== this.node.level) {
+      this.levelUsed = {};
+      this.clock = { t: 0, limit: levelCfg(node.level).midnight, midnight: false };
+    }
+    node.entry = entry;
+    this.node = node;
+    this.roomIndex++;
+    if (node.type === 'treasure' || node.type === 'slots') this.levelUsed[node.type] = (this.levelUsed[node.type] || 0) + 1;
+  }
+
+  /** 从某一关第 1 间开始（调试 ?level=2 用） */
+  startAtLevel(level) {
+    this.node = firstNode(level);
+    this.clock = { t: 0, limit: levelCfg(level).midnight, midnight: false };
+  }
+
+  // ---------- 午夜时钟 ----------
+  /** 这间房里时钟走不走：只有战斗房走，Boss 房不走 */
+  get clockRunning() { return CONFIG.midnight.enabled && this.node.fight && !this.node.boss && !this.clock.midnight; }
+  /** 走 dt 秒，刚好到午夜的那一帧返回 true */
+  tickClock(dt) {
+    if (!this.clockRunning) return false;
+    this.clock.t += dt;
+    if (this.clock.t >= this.clock.limit) { this.clock.t = this.clock.limit; this.clock.midnight = true; return true; }
+    return false;
+  }
+  /** 时钟上的时间（小时，21～24） */
+  get clockHour() { return CONFIG.midnight.startHour + (24 - CONFIG.midnight.startHour) * Math.min(1, this.clock.t / this.clock.limit); }
 
   /** 怪物血量倍率（逐关变难） */
-  enemyHpScale(level = this.level) { return diffScale(CONFIG.difficulty.hpPct, level); }
+  enemyHpScale(level = this.level) { return CONFIG.difficulty.enabled ? levelCfg(level).hpMul ?? 1 : 1; }
   /** 怪物攻击倍率（逐关变难） */
-  enemyAtkScale(level = this.level) { return diffScale(CONFIG.difficulty.atkPct, level); }
+  enemyAtkScale(level = this.level) { return CONFIG.difficulty.enabled ? levelCfg(level).atkMul ?? 1 : 1; }
 
   // ---------- 属性 ----------
   maxHp() {
@@ -89,6 +133,12 @@ class RunState {
 
   // ---------- 卡牌 ----------
   applyCard(card) {
+    if (card.perk) {
+      this.perks[card.perk] = true;
+      this.cards.push(card);
+      bus.emit(EV.CARD_PICKED, { card });
+      return;
+    }
     const before = this.maxHp();
     if (card.stat === 'hp') { this.buffs.hp += card.val; this.buffs.hpMul *= 1 + card.val / 100; }
     else this.buffs[card.stat] += card.val;
@@ -149,12 +199,6 @@ class RunState {
   _weaponsChanged() {
     bus.emit(EV.WEAPONS_CHANGED, { weapons: this.weapons.slice(), activeSlot: this.activeSlot });
   }
-}
-
-function diffScale(pct, level) {
-  const d = CONFIG.difficulty;
-  if (!d.enabled || level <= 1) return 1;
-  return d.mode === 'mul' ? Math.pow(1 + pct / 100, level - 1) : 1 + (pct / 100) * (level - 1);
 }
 
 /** 本局状态，全局唯一 */

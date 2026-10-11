@@ -21,7 +21,7 @@ export class Witch extends Enemy {
     const dist = this.distToPlayer(), a = this.angleToPlayer(), keep = cells(c.keep), band = cells(c.band);
     if (this.cast > 0) { // 施法小动作：绿光 + 挤压，不停步
       this.cast -= dt;
-      if (this.cast <= 0) this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : null);
+      if (this.cast <= 0) this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : this.tintWhenNormal ?? null);
     }
     if (dist > keep + band) steer(this, a, c.spd, dt);
     else if (dist < keep - band) steer(this, a + Math.PI, c.spd, dt);
@@ -54,7 +54,7 @@ export class Witch extends Enemy {
     // 碰到障碍物 / 可破坏物：不挂 onHitSolid，RoomScene 默认 destroy
   }
 
-  onKnockback() { if (this.cast > 0) { this.cast = 0; this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : null); } }
+  onKnockback() { if (this.cast > 0) { this.cast = 0; this.view.setBaseTint(this.slowT > 0 ? 0x9a8cff : this.tintWhenNormal ?? null); } }
 
   die(o) { deathBurst(this); super.die(o); }
 }

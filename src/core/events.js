@@ -15,6 +15,8 @@ export const EV = {
   PLAYER_HURT: 'player:hurt',           // { amount, hp, maxHp, srcX, srcY }
   PLAYER_DEAD: 'player:dead',           // {}
   PLAYER_ATTACK: 'player:attack',       // { weapon, angle, kind }  kind: 'melee' | 'shot' | 'throw' | 'slam'
+  PLAYER_DODGE: 'player:dodge',         // { x, y, dirX, dirY }  开始翻滚（改版 v3）
+  MIDNIGHT: 'clock:midnight',           // { level }  这一关的午夜时钟走到 24:00（改版 v3）
   HP_CHANGED: 'hp:changed',             // { hp, maxHp }
   PUMPKINS_CHANGED: 'pumpkins:changed', // { pumpkins, delta }
   WEAPONS_CHANGED: 'weapons:changed',   // { weapons, activeSlot }

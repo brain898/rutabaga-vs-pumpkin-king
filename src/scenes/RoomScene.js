@@ -1,14 +1,23 @@
 // 房间场景（公共文件）：一局里的每个房间都是这个场景重新 start 一次。
 // 负责把各模块拼起来：房间（room/）、主角（entities/player.js）、怪物（注册表）、HUD（ui/），以及碰撞分组、清场开门、进门、死亡。
+// 改版 v3：
+//   分岔门：进房间时就按 core/route.js 算好下一步能去哪，门上挂牌子；清场后先弹卡牌三选一（叠在房间上面），选完开门，走进哪扇去哪。
+//   宝箱房、老虎机房没有怪，门一开始就开着；老虎机走过去按 E 打开。
+//   午夜时钟：战斗房里时钟走，到 24:00 所有怪狂暴（run.tickClock）。
 import Phaser from 'phaser';
-import { CONFIG, cells } from '../config/index.js';
+import { CONFIG, cells, GAME_W, GAME_H, RENDER_SCALE } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV, listen } from '../core/events.js';
 import { spawnEnemy } from '../core/registry.js';
-import { buildRoom } from '../room/index.js';
+import { nextOptions } from '../core/route.js';
+import { setupPerks } from '../core/perks.js';
+import { buildRoom, ENTRY_OF } from '../room/index.js';
 import { Player } from '../entities/player.js';
 import { createHud } from '../ui/index.js';
 import { setupCamera } from '../core/screen.js';
+import { DEPTH } from '../core/actor-view.js';
+import { floatText } from '../core/fx.js';
+import { sfx, playMusic, toggleMute } from '../core/sfx.js';
 
 export class RoomScene extends Phaser.Scene {
   constructor() { super('Room'); }
@@ -19,6 +28,8 @@ export class RoomScene extends Phaser.Scene {
     this.hitstop = 0;
     this.cleared = false;
     this.leaving = false;
+    this.overlay = false;
+    this.lastTickSec = -1;
     if (CONFIG.drops.rerollReset) run.rerollCount = 0;
 
     // 碰撞分组（见接口约定「碰撞分组」）
@@ -31,7 +42,7 @@ export class RoomScene extends Phaser.Scene {
       enemyShots: P.group(),         // 女巫法球、骨头、Boss 炸弹（B、C）
     };
     /** 房间上下文：各模块通过它拿到主角、怪物列表、分组。不要缓存 enemies 数组以外的引用到下一个房间 */
-    this.ctx = { scene: this, run, info, groups, player: null, enemies: [], breakables: [], room: null };
+    this.ctx = { scene: this, run, info, groups, player: null, enemies: [], breakables: [], room: null, decoy: null };
 
     this.ctx.room = buildRoom(this, info);
     const start = this.ctx.room.playerStart;
@@ -42,7 +53,7 @@ export class RoomScene extends Phaser.Scene {
     P.collider(groups.enemies, groups.solids);
     P.collider(groups.enemies, groups.breakables);
     P.collider(groups.enemies, groups.enemies);
-    P.collider(player.body, groups.enemies, null, (pb, eb) => eb.entity?.solidToPlayer !== false);
+    P.collider(player.body, groups.enemies, null, (pb, eb) => eb.entity?.solidToPlayer !== false && !player.rolling);
     // 弹道：碰到东西时调用弹道对象上的回调（由发射它的模块挂上去），没挂回调就直接销毁
     P.overlap(groups.playerShots, groups.enemies, (s, eb) => s.onHitEnemy?.(eb.entity));
     P.overlap(groups.playerShots, groups.solids, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
@@ -50,16 +61,36 @@ export class RoomScene extends Phaser.Scene {
     P.overlap(groups.playerShots, groups.breakables, (s, z) => (s.onHitBreakable ? s.onHitBreakable(z.entity) : s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
     P.overlap(player.body, groups.enemyShots, (pb, s) => s.onHitPlayer?.(player));
     P.overlap(groups.enemyShots, groups.solids, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
-    P.overlap(groups.enemyShots, groups.breakables, (s, z) => (s.onHitSolid ? s.onHitSolid(z) : s.destroy()));
+    // 敌方弹道打到炸药南瓜也会把它点燃
+    P.overlap(groups.enemyShots, groups.breakables, (s, z) => {
+      if (z.entity?.def?.kind === 'bomb') z.entity.takeHit(1, {});
+      return s.onHitSolid ? s.onHitSolid(z) : s.destroy();
+    });
 
     this.hud = createHud(this);
-    this.spawnWave(info);
+    this.perks = setupPerks(this);
+
+    // 门：进来就知道下一步能去哪（门先锁着，牌子先挂上）
+    this.options = nextOptions(info, run.levelUsed, this.ctx.room.freeWalls.length);
+    if (this.options.length) this.ctx.room.setDoors(this.options);
+
+    if (info.fight) this.spawnWave(info);
+    else {
+      // 宝箱房、老虎机房：没有怪，门直接开
+      this.cleared = true;
+      this.time.delayedCall(300, () => this.ctx.room.openGate());
+    }
 
     listen(this, EV.PLAYER_DEAD, () => {
       this.time.delayedCall(1200, () => this.scene.start('GameOver'));
     });
+    this.input.keyboard.on('keydown-M', () => {
+      const m = toggleMute(this);
+      floatText(this, player.x, player.y - 70, m ? 'Sound off' : 'Sound on', '#bfae98');
+    });
+    playMusic(this, info.boss ? 'music_boss' : 'music_field');
     this.cameras.main.fadeIn(250, 18, 13, 10);
-    bus.emit(EV.ROOM_ENTER, { index: info.index, level: info.level, room: info.room, boss: info.boss });
+    bus.emit(EV.ROOM_ENTER, { index: info.index, level: info.level, room: info.room, boss: info.boss, type: info.type });
   }
 
   spawnWave(info) {
@@ -67,7 +98,9 @@ export class RoomScene extends Phaser.Scene {
     for (const [type, n] of Object.entries(info.spawns)) {
       for (let i = 0; i < n; i++) {
         const pos = type === 'king' ? { x: cells(7.5), y: cells(4) } : room.spawnPoint(p, cells(CONFIG.room.minSpawnDist));
-        this.ctx.enemies.push(spawnEnemy(this, type, pos.x, pos.y));
+        const e = spawnEnemy(this, type, pos.x, pos.y);
+        if (run.clock.midnight) e.enrage?.();
+        this.ctx.enemies.push(e);
       }
     }
   }
@@ -92,14 +125,28 @@ export class RoomScene extends Phaser.Scene {
       for (const s of g.getChildren().slice()) s.tick?.(dt);
     }
     ctx.room.update(dt);
+    this.perks.update(dt);
+
+    // 午夜时钟：只在还没清完的战斗房里走
+    if (!this.cleared && !ctx.player.dead) {
+      if (run.tickClock(dt)) this.onMidnight();
+      const left = Math.ceil(run.clock.limit - run.clock.t);
+      if (run.clockRunning && left <= CONFIG.midnight.warn && left !== this.lastTickSec) { this.lastTickSec = left; sfx.clock(); }
+    }
 
     if (!this.cleared && !ctx.player.dead && ctx.enemies.every((e) => !e.alive)) this.onCleared();
-    if (this.cleared && !this.leaving && !ctx.player.dead && ctx.room.isAtExit(ctx.player)) this.leave();
+    if (this.cleared && !this.leaving && !this.overlay && !ctx.player.dead) {
+      const d = ctx.room.isAtExit(ctx.player);
+      if (d >= 0) this.leave(d);
+    }
   }
 
   onCleared() {
     const info = this.ctx.info;
     this.cleared = true;
+    // 清房回血
+    const h = run.heal(CONFIG.route.clearHeal);
+    if (h > 0) floatText(this, this.ctx.player.x, this.ctx.player.y - 50, '+' + Math.round(h), '#7fd46b');
     bus.emit(EV.ROOM_CLEARED, { index: info.index, boss: info.boss });
     if (info.boss || run.isLastRoom) {
       this.leaving = true;
@@ -107,16 +154,70 @@ export class RoomScene extends Phaser.Scene {
       this.time.delayedCall(1500, () => this.scene.start('Victory'));
       return;
     }
-    this.ctx.room.openGate();
-    bus.emit(EV.GATE_OPEN, { index: info.index });
-    if (CONFIG.rules.settleTrigger === 'auto') this.time.delayedCall(600, () => this.leave());
+    // 先等掉落物飞过来，再弹卡牌；选完开门
+    this.time.delayedCall(900, () => {
+      if (this.ctx.player.dead) return;
+      this.openOverlay('cards', () => {
+        this.ctx.room.openGate();
+        bus.emit(EV.GATE_OPEN, { index: info.index });
+        sfx.door();
+      });
+    });
   }
 
-  leave() {
+  /** 老虎机房里按 E：打开老虎机 */
+  openSlots() {
+    if (this.overlay || this.leaving) return;
+    this.openOverlay('slots');
+  }
+
+  /**
+   * 结算界面叠在房间上面（房间暂停，看得见）。mode：'cards' 卡牌三选一 + 重抽；'slots' 老虎机。
+   * @param {'cards'|'slots'} mode
+   * @param {() => void} [done] 关掉之后调用
+   */
+  openOverlay(mode, done) {
+    this.overlay = true;
+    this.scene.pause();
+    this.scene.launch('Reward', {
+      mode,
+      onDone: () => {
+        this.scene.stop('Reward');
+        this.scene.resume();
+        this.overlay = false;
+        done?.();
+      },
+    });
+  }
+
+  /** 午夜：钟响三声，画面闪紫，所有怪狂暴 */
+  onMidnight() {
+    const ctx = this.ctx;
+    for (const e of ctx.enemies) if (e.alive) e.enrage?.();
+    [0, 0.9, 1.8].forEach((t) => sfx.bell(t));
+    const flash = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x6a1a8a, 0.45).setDepth(DEPTH.hud + 400);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 900, onComplete: () => flash.destroy() });
+    const mk = (y, str, size, color) => this.add.text(GAME_W / 2, y, str, {
+      fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: 7, resolution: RENDER_SCALE,
+    }).setOrigin(0.5).setDepth(DEPTH.hud + 450).setScale(0.6);
+    const a = mk(GAME_H / 2 - 30, 'MIDNIGHT!', 52, '#ff6a5e'), b = mk(GAME_H / 2 + 20, 'The pumpkins rage until the next field.', 20, '#f3e9dc');
+    this.tweens.add({ targets: [a, b], scale: 1, duration: 300, ease: 'Back.Out' });
+    this.tweens.add({ targets: [a, b], alpha: 0, delay: 1600, duration: 500, onComplete: () => { a.destroy(); b.destroy(); } });
+    this.cameras.main.shake(300, 0.006);
+    bus.emit(EV.MIDNIGHT, { level: run.level });
+  }
+
+  /** 走进第 i 扇门 */
+  leave(i) {
     if (this.leaving) return;
+    const door = this.ctx.room.door(i);
+    if (!door) return;
     this.leaving = true;
-    bus.emit(EV.DOOR_ENTER, { index: this.ctx.info.index });
+    bus.emit(EV.DOOR_ENTER, { index: this.ctx.info.index, type: door.node.type });
     this.cameras.main.fadeOut(250, 18, 13, 10);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Reward'));
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      run.enterNode(door.node, ENTRY_OF[door.wall]);
+      this.scene.start('Room');
+    });
   }
 }

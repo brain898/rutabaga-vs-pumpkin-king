@@ -18,13 +18,13 @@ export function rollDamage(base, enh = false) {
  * 对一个目标造成武器伤害（掷暴击、顿帧、调用 target.takeHit）。
  * @param {object} target Hittable
  * @param {number} base 武器基础伤害
- * @param {{ enh?: boolean, angle?: number, kb?: number, slow?: {pct:number,dur:number}, weapon?: string }} opts
+ * @param {{ enh?: boolean, angle?: number, kb?: number, slow?: {pct:number,dur:number}, weapon?: string, noStop?: boolean }} opts  noStop：不顿帧（持续伤害用）
  */
 export function hitTarget(target, base, opts = {}) {
   if (!target || !target.hittable) return null;
   const r = rollDamage(base, opts.enh);
   target.takeHit(r.amount, { ...opts, crit: r.crit });
-  if (target.isEnemy && target.scene) hitstop(target.scene, r.crit ? 0.06 : 0.035);
+  if (target.isEnemy && target.scene && !opts.noStop) hitstop(target.scene, r.crit ? 0.06 : 0.035);
   return r;
 }
 

@@ -1,6 +1,6 @@
 # Rutabaga vs. the Pumpkin King
 
-Ultimate AI-Powered Game Jam #5 参赛作品（72 小时，主题 PUMPKIN + RUTABAGA）。以撒式俯视房间肉鸽：芜菁甘蓝灯笼人打南瓜头小怪，3 关 9 个房间，最后打南瓜王。
+Ultimate AI-Powered Game Jam #5 参赛作品（72 小时，主题 PUMPKIN + RUTABAGA）。以撒式俯视房间肉鸽：芜菁甘蓝灯笼人打南瓜头小怪，3 关、每关 4 间房，每清完一间选一扇门（战斗 / 精英 / 宝箱 / 老虎机），赶在午夜前打完，最后打南瓜王。
 
 技术栈：Phaser 3.90 + Vite + 纯 JavaScript。
 
@@ -21,19 +21,22 @@ npm run dev
 
 ## 操作
 
-WASD 移动，鼠标瞄准，左键攻击，右键投掷（斧头），滚轮或 1、2 切换武器。
+WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格翻滚（短暂无敌），右键投掷（斧头），滚轮或 1、2 切换武器，E 使用（老虎机），M 开关声音。
+
+背景音乐：把 `music_field.mp3`（战斗循环）和 `music_boss.mp3`（Boss）放进 `public/audio/` 就会自动播放，没有就静音。
 
 ## 试玩找 bug 用的网址参数
 
 | 参数 | 作用 |
 |---|---|
-| `?room=5` | 直接从第 5 个房间开始（1～9，9 是 Boss 房） |
+| `?level=2` | 直接从第 2 关第 1 间开始（1～3） |
+| `?boss=1` | 直接进 Boss 房 |
 | `?god=1` | 不掉血 |
 | `?debug=1` | 显示碰撞框 |
 
-可以组合，例如 http://localhost:5173/?room=9&god=1 。
+可以组合，例如 http://localhost:5173/?boss=1&god=1 。
 
-浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜。
+浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜，`__dev.goto('treasure')` 直接进一间宝箱房（还有 combat / elite / slots / guard / boss），`__dev.midnight()` 把午夜时钟拨到最后 1 秒，`__dev.perk('jack')` 拿一张行为卡。
 
 ## 调数值
 

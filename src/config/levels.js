@@ -1,41 +1,75 @@
-// 关卡表。来源：v2 第六节【B】。负责人：子 agent D。
-// 3 关 × 3 个房间 = 9 个房间，按顺序编号 0～8。每个房间一波怪，清完开门。南瓜王在第 3 关第 3 间。
-// spawns：{ 怪物类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、king 南瓜王。
-// ground：地面图 key，清单里没有就用 ground_level1。
+// 关卡和路线（改版方案 v3：分岔门 + 午夜时钟，10/10 定）。
+// 每关走 length 间房：第 1 间固定（first），最后 1 间固定（last：守门房或 Boss 房），中间每清完一间就开 2～3 扇门，
+// 每扇门上标着下一间是什么（战斗 / 精英 / 宝箱 / 老虎机），玩家选一扇走进去，不回头。
+// 怪物组合：spawns = { 类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、king 南瓜王。
+// hpMul / atkMul：这一关怪物的血量、攻击倍率（替代 v2 的「每关 +15%」，第一关降血让开局不那么硬）【建议】。
+// midnight：这一关的午夜时钟（秒，只在战斗房里走），到点后没清的怪全部狂暴，见 MIDNIGHT。
 export const LEVELS = [
   {
     name: 'The Rutabaga Field',
     ground: 'ground_level1',
-    rooms: [
-      { spawns: { zomb: 1, vamp: 2 } },
-      { spawns: { zomb: 1, vamp: 2, skel: 1 } },
-      { spawns: { zomb: 2, vamp: 2, witch: 1 } },
-    ],
+    length: 4,
+    hpMul: 0.7, atkMul: 1,
+    midnight: 150,
+    first: { type: 'combat', spawns: { vamp: 2 }, layout: 'tutorial' },
+    last: { type: 'guard', spawns: { zomb: 1, vamp: 2, witch: 1 } },
+    combat: [{ vamp: 2, zomb: 1 }, { vamp: 1, zomb: 1, skel: 1 }, { zomb: 1, vamp: 1, witch: 1 }],
+    elite: [{ vamp: 3, zomb: 1, witch: 1 }, { zomb: 2, vamp: 1, skel: 1 }],
+    /** 第 1 间清完后的门里一定有宝箱房（首层保底拿第二把武器） */
+    treasureAt: 1,
   },
   {
     name: 'The Pumpkin Patch',
     ground: 'ground_level2',
-    rooms: [
-      { spawns: { vamp: 3, zomb: 1 } },
-      { spawns: { vamp: 3, zomb: 1, skel: 1 } },
-      { spawns: { vamp: 2, zomb: 2, skel: 1, witch: 1 } },
-    ],
+    length: 4,
+    hpMul: 1, atkMul: 1.1,
+    midnight: 140,
+    first: { type: 'combat', spawns: { vamp: 3, zomb: 1 } },
+    last: { type: 'guard', spawns: { vamp: 2, zomb: 2, skel: 1, witch: 1 } },
+    combat: [{ vamp: 3, zomb: 1 }, { vamp: 2, skel: 1, witch: 1 }, { zomb: 2, skel: 1, vamp: 1 }],
+    elite: [{ vamp: 3, zomb: 1, skel: 1, witch: 1 }, { zomb: 2, witch: 2, vamp: 1 }],
   },
   {
     name: "The Pumpkin King's Manor",
     ground: 'ground_level3',
-    rooms: [
-      { spawns: { zomb: 2, vamp: 2 } },
-      { spawns: { skel: 2, vamp: 2, witch: 1 } },
-      { spawns: { king: 1, skel: 2 }, boss: true },
-    ],
+    length: 4,
+    hpMul: 1.2, atkMul: 1.2,
+    midnight: 150,
+    first: { type: 'combat', spawns: { zomb: 2, vamp: 2 } },
+    last: { type: 'boss', spawns: { king: 1, skel: 2 } },
+    combat: [{ skel: 2, vamp: 2, witch: 1 }, { zomb: 2, vamp: 2, skel: 1 }, { zomb: 1, skel: 1, witch: 2 }],
+    elite: [{ skel: 2, vamp: 2, zomb: 1, witch: 1 }, { zomb: 3, vamp: 2, witch: 1 }],
   },
 ];
 
+/** 逐关变难：按上面每关的 hpMul / atkMul（mode 'table'）。enabled: false 时全部按 1 */
+export const DIFFICULTY = { enabled: true, mode: 'table' };
+
 /**
- * 逐关变难（v2 第六节，还没定，先按相加写，做成开关）。
- * 每进一关怪物血量 +hpPct%、攻击 +atkPct%。
- * mode 'add'：第 n 关倍率 = 1 + pct × (n-1)，第二关 ×1.15/×1.10，第三关 ×1.30/×1.20
- * mode 'mul'：第 n 关倍率 = (1 + pct)^(n-1)
+ * 分岔门。
+ * weights：抽门时各类房间的权重；maxPerLevel：每关最多出现几次（宝箱、老虎机）。
+ * 门数在 doors.min～max 之间随机，至少有一扇是战斗或精英。
+ * clearHeal：清完一间战斗房回多少血【建议】；elitePumpkinMul：精英房南瓜掉率倍数。
  */
-export const DIFFICULTY = { enabled: true, mode: 'add', hpPct: 15, atkPct: 10 };
+export const ROUTE = {
+  doors: { min: 2, max: 3 },
+  weights: { combat: 3, elite: 1.4, treasure: 1.2, slots: 1.1 },
+  maxPerLevel: { treasure: 1, slots: 1 },
+  clearHeal: 8,
+  elitePumpkinMul: 2,
+  /** 宝箱房里有一把是强化版的概率（%） */
+  treasureEnhChance: 15,
+};
+
+/**
+ * 午夜时钟（官方主题灵感「Turn into a Pumpkin」）：每关从 21:00 走到 24:00，用时 = 这一关的 midnight 秒。
+ * 只在战斗房（combat / elite / guard）里走；宝箱房、老虎机房、Boss 房、结算时停。
+ * 到午夜：当前房间和这一关之后的房间里，怪全部狂暴（移速 ×spd、伤害 ×dmg、泛红）；下一关重新从 21:00 开始。
+ * warn：剩多少秒开始滴答提醒。
+ */
+export const MIDNIGHT = {
+  enabled: true,
+  startHour: 21,
+  enrage: { spd: 1.3, dmg: 1.25 },
+  warn: 20,
+};

@@ -5,12 +5,16 @@ import { bus, EV } from '../core/events.js';
 import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
+import { loadMusic } from '../core/sfx.js';
 import { buildTitle, buildReward, buildGameOver, buildVictory } from '../ui/index.js';
+import { makeNode, totalRooms } from '../core/route.js';
+import { CONFIG } from '../config/index.js';
 
-/** 开新的一局 */
-function startRun(scene, roomIndex = 0) {
+/** 开新的一局。调试：?level=2 从第 2 关开始，?boss=1 直接进 Boss 房 */
+export function startRun(scene) {
   run.reset();
-  run.roomIndex = roomIndex;
+  if (DEV.boss) run.node = makeNode(CONFIG.levels.length, CONFIG.levels.at(-1).length - 1, 'boss');
+  else if (DEV.level > 1) run.startAtLevel(DEV.level);
   run.god = DEV.god;
   bus.emit(EV.RUN_START, {});
   scene.scene.start('Room');
@@ -26,7 +30,8 @@ export class BootScene extends Phaser.Scene {
   }
   create() {
     registerAnims(this);
-    if (DEV.room) startRun(this, DEV.room - 1);
+    loadMusic(this.game);
+    if (DEV.level || DEV.boss) startRun(this);
     else this.scene.start('Title');
   }
 }
@@ -39,17 +44,12 @@ export class TitleScene extends Phaser.Scene {
   }
 }
 
+/** 结算界面：叠在暂停的房间上面（RoomScene.openOverlay 用 scene.launch 打开），关掉时调用 data.onDone */
 export class RewardScene extends Phaser.Scene {
   constructor() { super('Reward'); }
-  create() {
+  create(data = {}) {
     setupCamera(this);
-    // Boss 房没有结算（rules.rewardAfterBoss），RoomScene 已直接进通关
-    buildReward(this, {
-      onContinue: () => {
-        run.roomIndex++;
-        this.scene.start('Room');
-      },
-    });
+    buildReward(this, { mode: data.mode || 'cards', onContinue: () => data.onDone?.() });
   }
 }
 
@@ -58,8 +58,9 @@ export class GameOverScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     buildGameOver(this, {
-      stats: { room: run.roomIndex + 1, kills: run.stats.kills },
+      stats: { room: run.roomIndex + 1, total: totalRooms(), level: run.level, kills: run.stats.kills },
       onBack: () => this.scene.start('Title'),
+      onRetry: () => startRun(this),
     });
   }
 }

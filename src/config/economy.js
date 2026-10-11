@@ -18,18 +18,35 @@ export const DROPS = {
 };
 
 /** stat：hp 血量上限 / crit 暴击率 / spd 移速 / atk 攻击力 / aspd 攻速；val：百分比；w：权重（总和不必是 100） */
+// 改版 v3：数值调大到感觉得到（攻击 5/10% → 12/20%，移速 7/10% → 10/15%，攻速 5/10% → 10/15%）【建议】
 export const CARDS = [
   { stat: 'hp', val: 20, w: 40 },
   { stat: 'crit', val: 10, w: 25 },
-  { stat: 'spd', val: 7, w: 35 },
-  { stat: 'atk', val: 5, w: 30 },
-  { stat: 'aspd', val: 5, w: 20 },
+  { stat: 'spd', val: 10, w: 30 },
+  { stat: 'atk', val: 12, w: 30 },
+  { stat: 'aspd', val: 10, w: 20 },
   { stat: 'hp', val: 30, w: 20 },
   { stat: 'crit', val: 20, w: 10 },
-  { stat: 'spd', val: 10, w: 15 },
-  { stat: 'atk', val: 10, w: 15 },
-  { stat: 'aspd', val: 10, w: 10 },
+  { stat: 'spd', val: 15, w: 12 },
+  { stat: 'atk', val: 20, w: 15 },
+  { stat: 'aspd', val: 15, w: 10 },
 ];
+
+/**
+ * 行为卡（改版 v3）：不加数值，改打法。desc 是卡面上那一行，要短（20 个字母左右），完整说明见这里的注释：
+ *   jack 击杀的怪留下南瓜灯，delay 秒后炸开（radius 格，dmg 伤害）；seed 每 every 次攻击额外射一颗南瓜籽；
+ *   ember 翻滚路上留火（每团 life 秒，每秒 dps 伤害）；root 命中 chance% 定身 dur 秒；hearty 每清一间回 heal 血；
+ *   thick 被打时 radius 格内的怪受 dmg 伤害。每张一局只能拿一次，拿了就不再出现。w 是权重，和 CARDS 一起抽。
+ * icon 用现有素材；数值都是【建议】。
+ */
+export const PERKS = {
+  jack: { label: "Jack's Revenge", desc: 'Kills burst like bombs', icon: 'boss_bomb_armed', w: 22, delay: 0.8, radius: 1.3, dmg: 30 },
+  seed: { label: 'Seed Spitter', desc: 'Every 3rd hit: a seed', icon: 'proj_seed', w: 22, every: 3, dmg: 14, spd: 12, range: 7 },
+  ember: { label: 'Ember Roll', desc: 'Rolls leave fire', icon: 'proj_orb', w: 20, life: 1.4, radius: 0.55, dps: 24 },
+  root: { label: 'Root Snare', desc: 'Hits may root foes', icon: 'weapon_staff', w: 20, chance: 15, dur: 1 },
+  hearty: { label: 'Hearty Swede', desc: '+15 HP after fights', icon: 'pickup_heart', w: 18, heal: 15 },
+  thick: { label: 'Thick Skin', desc: 'Getting hit hurts foes', icon: 'icon_hp', w: 18, radius: 1.4, dmg: 20 },
+};
 
 /** 卡牌文字和图标（游戏内文字全部英文） */
 export const CARD_STATS = {
