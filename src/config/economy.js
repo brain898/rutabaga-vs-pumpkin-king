@@ -13,6 +13,7 @@ export const DROPS = {
   refund: true,       // 对子是已有武器时返还南瓜
   enhPct: 30,         // 强化版伤害加成 %
   noDup: true,        // 三选一不出同一张卡
+  slotStopMs: [650, 1000, 1350], // UI：三个卷轴依次停下的时间（毫秒），只用于演出
   autoSettle: false,  // 测试机的「清场后自动打开结算」。游戏里用 rules.js 的 settleTrigger
 };
 

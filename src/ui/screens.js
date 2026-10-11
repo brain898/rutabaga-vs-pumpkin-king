@@ -20,29 +20,49 @@ export function buildTitle(scene, { onStart }) {
   text(scene, 480, 600, 'WASD move · Mouse aim · Left click attack · Right click throw · Wheel / 1 2 switch weapon', 14, COLORS.dim);
   if (TUNER_STATUS.source) text(scene, 8, 630, `Tuner values loaded (${TUNER_STATUS.applied.length} changes)`, 12, COLORS.dim, { ox: 0, oy: 1 });
   if (TUNER_STATUS.error) text(scene, 8, 630, 'Tuner code could not be read', 12, COLORS.red, { ox: 0, oy: 1 });
+  // 背景里飘几颗南瓜
+  for (let k = 0; k < 6; k++) {
+    const p = scene.add.image(60 + k * 168, 650, tex(scene, 'pickup_pumpkin')).setAlpha(0.35);
+    p.setScale((30 + (k % 3) * 14) / (imageInfo('pickup_pumpkin')?.w || p.width));
+    scene.tweens.add({ targets: p, y: -40, angle: (k % 2 ? 1 : -1) * 90, duration: 9000 + k * 1200, delay: k * 900, repeat: -1 });
+  }
+  scene.cameras.main.fadeIn(400, 18, 13, 10);
   scene.input.keyboard.once('keydown-ENTER', onStart);
 }
 
-/** 死亡画面 */
+/** 死亡画面：主角已在房间里躺下（RoomScene），这里叠一层 GAME OVER、本局数据和返回按钮 */
 export function buildGameOver(scene, { onBack, stats }) {
-  scene.add.rectangle(480, 320, 960, 640, 0x0b0606, 0.9);
-  text(scene, 480, 220, 'GAME OVER', 64, COLORS.red);
-  text(scene, 480, 290, "You've been carved.", 24, COLORS.text);
-  if (stats) text(scene, 480, 340, `Reached room ${stats.room} · ${stats.kills} pumpkins smashed`, 16, COLORS.dim);
-  button(scene, 480, 430, 'Return to Title', onBack, 260);
+  const shade = scene.add.rectangle(480, 320, 960, 640, 0x0b0606, 0).setDepth(0);
+  scene.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });
+  const title = text(scene, 480, 200, 'GAME OVER', 68, COLORS.red).setAlpha(0).setScale(1.25);
+  scene.tweens.add({ targets: title, alpha: 1, scale: 1, duration: 450, delay: 150, ease: 'Cubic.Out' });
+  const sub = text(scene, 480, 272, "You've been carved.", 26, COLORS.text).setAlpha(0);
+  scene.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 550 });
+  if (stats) {
+    const lines = [`Rooms reached: ${stats.room} / 9`, `Monsters defeated: ${stats.kills}`];
+    const st = text(scene, 480, 342, lines.join('\n'), 18, COLORS.dim).setAlpha(0).setLineSpacing(8);
+    scene.tweens.add({ targets: st, alpha: 1, duration: 400, delay: 800 });
+  }
+  const btn = button(scene, 480, 430, 'Return to Title', onBack, 260).setAlpha(0);
+  scene.tweens.add({ targets: btn, alpha: 1, duration: 300, delay: 1000 });
+  scene.input.keyboard.once('keydown-ENTER', onBack);
 }
 
 /** 通关画面：先显示 VICTORY，再黑屏白字 */
 export function buildVictory(scene, { onBack }) {
   const shade = scene.add.rectangle(480, 320, 960, 640, 0x000000, 0.6);
-  const big = text(scene, 480, 300, 'VICTORY', 80, COLORS.gold);
+  const big = text(scene, 480, 300, 'VICTORY', 84, COLORS.gold).setScale(0.3);
+  scene.tweens.add({ targets: big, scale: 1, duration: 600, ease: 'Back.Out' });
   scene.time.delayedCall(1600, () => {
     scene.tweens.add({ targets: shade, fillAlpha: 1, duration: 800 });
     scene.tweens.add({ targets: big, alpha: 0, duration: 600 });
     scene.time.delayedCall(900, () => {
-      text(scene, 480, 260, 'The Rutabaga defeated the Pumpkin King and took back everything.', 22, '#ffffff', { wrap: 760 }).setStroke('#000000', 0);
-      text(scene, 480, 310, 'This Halloween, the first lantern shines again.', 18, '#d8d8d8').setStroke('#000000', 0);
-      button(scene, 480, 420, 'Play Again', onBack);
+      const l1 = text(scene, 480, 250, 'The Rutabaga defeated the Pumpkin King and took back everything.', 22, '#ffffff', { wrap: 900 }).setStroke('#000000', 0).setAlpha(0);
+      const l2 = text(scene, 480, 320, 'This Halloween, the first lantern shines again.', 18, '#d8d8d8').setStroke('#000000', 0).setAlpha(0);
+      scene.tweens.add({ targets: l1, alpha: 1, duration: 900 });
+      scene.tweens.add({ targets: l2, alpha: 1, duration: 900, delay: 900 });
+      const btn = button(scene, 480, 430, 'Return to Title', onBack, 260).setAlpha(0);
+      scene.tweens.add({ targets: btn, alpha: 1, duration: 500, delay: 1800 });
     });
   });
 }
