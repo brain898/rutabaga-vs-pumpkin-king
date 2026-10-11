@@ -108,10 +108,11 @@ export function createHud(scene) {
       if (!w) { s.icon.setVisible(false); s.frame.setAlpha(0.5).setScale(s.frameBase).clearTint(); return; }
       const key = tex(scene, `weapon_${w.id}${w.enh ? '_plus' : ''}`, `weapon_${w.id}`);
       s.icon.setTexture(key).setVisible(true).setRotation(-Math.PI / 4);
-      const iw = imageInfo(key)?.w || s.icon.width;
+      const info = imageInfo(key);
+      const size = Math.max(info?.w || s.icon.width, info?.h || s.icon.height);
       const active = i === run.activeSlot;
       const mul = active ? 1.22 : 1;
-      s.icon.setScale((40 / iw) * mul);
+      s.icon.setScale((40 / size) * mul);
       s.frame.setScale(s.frameBase * mul);
       s.frame.setAlpha(active ? 1 : 0.6).setTint(active ? 0xffe08a : 0xffffff);
       const gray = !!grayed[i];

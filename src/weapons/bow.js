@@ -1,4 +1,4 @@
-// 弓箭：左键按住连射。箭沿瞄准方向飞，命中第一个目标消失，被障碍物挡住。
+// 弓箭：左键按住连射，每次以瞄准方向为中心发射扇形箭。每支独立命中、销毁，被障碍物挡住；一次攻击只播一次音效。
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
@@ -46,20 +46,24 @@ class Bow {
   fire(aim) {
     const p = this.ctx.player, cfg = this.cfg, enh = this.enh, scene = this.ctx.scene;
     const x = p.x + Math.cos(aim) * (p.radius + 8), y = p.y - p.radius * 0.5 + Math.sin(aim) * (p.radius + 8);
-    const s = spawnShot(this.ctx, {
-      key: 'proj_arrow', x, y, angle: aim, speed: cells(cfg.pspd), range: cells(cfg.range),
-      length: cells(0.95), radius: 8,
-    });
-    if (enh) s.setTint(0xffe9a0);
-    // 飞行时拖一条短的淡色轨迹（强化版橙色）；命中时炸开叶片和木屑（美术 v4 的 fx_arrow_hit，没有这张图就什么都不加）
-    const streak = trailEmitter(scene, s, (tx, ty) => scene.add.rectangle(tx, ty, 30, 3, enh ? ENH_TINT : 0xdff3d0).setRotation(aim).setDepth(s.depth - 1),
-      { interval: 0.02, life: 150, alpha: 0.5 });
-    s.tick = (dt) => { streak.step(dt); if (s.baseTick(dt)) s.destroy(); };
-    const splash = () => hitAnim(scene, 'fx_arrow_hit', s.x, s.y, cells(1.0), enh, { rot: Math.random() * Math.PI });
-    const hit = (t) => { hitTarget(t, cfg.dmg, { enh, angle: aim, kb: cfg.kb, weapon: 'bow' }); splash(); s.destroy(); };
-    s.onHitEnemy = hit;
-    s.onHitBreakable = hit;
-    s.onHitSolid = () => { splash(); s.destroy(); };
+    const count = Math.max(1, Math.floor(cfg.count ?? 1)), spread = (cfg.spread ?? 0) * Math.PI / 180;
+    for (let i = 0; i < count; i++) {
+      const angle = aim + (i - (count - 1) / 2) * spread;
+      const s = spawnShot(this.ctx, {
+        key: 'proj_arrow', x, y, angle, speed: cells(cfg.pspd), range: cells(cfg.range),
+        length: cells(0.95), radius: 8,
+      });
+      if (enh) s.setTint(0xffe9a0);
+      // 飞行时拖一条短的淡色轨迹（强化版橙色）；命中时炸开叶片和木屑（美术 v4 的 fx_arrow_hit，没有这张图就什么都不加）
+      const streak = trailEmitter(scene, s, (tx, ty) => scene.add.rectangle(tx, ty, 30, 3, enh ? ENH_TINT : 0xdff3d0).setRotation(angle).setDepth(s.depth - 1),
+        { interval: 0.02, life: 150, alpha: 0.5 });
+      s.tick = (dt) => { streak.step(dt); if (s.baseTick(dt)) s.destroy(); };
+      const splash = () => hitAnim(scene, 'fx_arrow_hit', s.x, s.y, cells(1.0), enh, { rot: Math.random() * Math.PI });
+      const hit = (t) => { hitTarget(t, cfg.dmg, { enh, angle, kb: cfg.kb, weapon: 'bow' }); splash(); s.destroy(); };
+      s.onHitEnemy = hit;
+      s.onHitBreakable = hit;
+      s.onHitSolid = () => { splash(); s.destroy(); };
+    }
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'bow', angle: aim, kind: 'shot' });
   }
 

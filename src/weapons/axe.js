@@ -1,17 +1,15 @@
-// 斧头：左键近战挥砍（同长剑），右键投掷。扔出去后手上没有斧头，左右键都不能用，
-// 斧头落在地上，主角走过去捡回（测试机：距离 < 主角半径 + 26 像素）才能继续用。
-// 切到别的武器再切回来，斧头仍在地上（武器实例每栏一个，换武器不会重建）；离开房间时清掉。
-import Phaser from 'phaser';
+// 斧头：左键慢重近战，右键回旋投掷。去程穿透敌人，满射程或撞墙/障碍立即回头。
+// 回程以投掷速度追踪主角当前位置，穿透障碍；每个目标去程、回程各最多命中一次。
+// 飞行期间左右键不能用、武器栏置灰；切武器后仍会回旋接住，离开房间清掉飞斧。
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
 import { meleeArc, hitTarget } from '../core/combat.js';
-import { tex } from '../core/assets.js';
 import { REST_POSE } from '../entities/player.js';
 import { spawnShot, slashFx, trailEmitter, ENH_TINT } from './common.js';
 
 const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
-const PICKUP_EXTRA = 26;   // 测试机：捡斧头距离 = 主角半径 + 26 像素
+const PICKUP_EXTRA = 26;   // 接住距离 = 主角半径 + 26 像素
 const SPIN = 18;           // 飞行旋转速度（弧度/秒，测试机同值）
 
 class Axe {
@@ -24,14 +22,10 @@ class Axe {
     this.cd = 0;
     this.pose = { ...REST_POSE, aim: null, trail: false, frame: null };
     this.chain = null;
-    /** 'hand' 在手上 / 'flying' 飞行中 / 'ground' 落在地上 */
+    /** 'hand' 在手上 / 'flying' 去程（含投掷前摇） / 'returning' 回程 */
     this.state = 'hand';
     this.hidden = false;
     this.shot = null;
-    this.ground = null;
-    this.groundPos = null;
-    this.onSceneUpdate = () => this.checkPickup();
-    ctx.scene.events.on('update', this.onSceneUpdate);
   }
 
   get cfg() { return CONFIG.weapons.axe; }
@@ -79,6 +73,7 @@ class Axe {
     this.cd = run.attackInterval('axe');
     this.chain?.stop();
     this.state = 'flying';
+    bus.emit(EV.WEAPON_STATE, { slot: this.slot, id: 'axe', grayed: true });
     pose.aim = aim;
     this.chain = scene.tweens.chain({
       targets: pose,
@@ -110,50 +105,49 @@ class Axe {
       g.setTintFill(enh ? ENH_TINT : 0xd9c7a8);
       return g;
     }, { interval: 0.035, life: 200, alpha: 0.4 });
-    const land = () => { if (this.state === 'flying') this.land(s.x - Math.cos(aim) * 8, s.y - Math.sin(aim) * 8, s.rotation); s.destroy(); };
-    s.tick = (dt) => { ghosts.step(dt); if (s.baseTick(dt)) land(); };
-    const hit = (t) => {
+    const hitSet = new Set();
+    const chasePlayer = () => {
+      const angle = Math.atan2(p.y - s.y, p.x - s.x);
+      s.body.setVelocity(Math.cos(angle) * cells(cfg.tspd), Math.sin(angle) * cells(cfg.tspd));
+    };
+    const turnBack = () => {
       if (this.state !== 'flying') return;
-      hitTarget(t, cfg.tdmg, { enh, angle: aim, kb: cfg.kb, weapon: 'axe' });
-      land();
+      this.state = 'returning';
+      hitSet.clear();
+      chasePlayer();
+    };
+    // RoomScene 更新所有弹道，切走武器后也会继续回旋。
+    s.tick = (dt) => {
+      ghosts.step(dt);
+      if (this.state === 'flying') {
+        if (s.baseTick(dt)) turnBack();
+      } else {
+        s.setDepth(s.y + 40);
+        s.rotation += SPIN * dt;
+      }
+      if (this.state === 'returning') {
+        if (!p.dead && Math.hypot(p.x - s.x, p.y - s.y) <= p.radius + PICKUP_EXTRA) { this.pickup(); return; }
+        chasePlayer();
+      }
+    };
+    const hit = (t) => {
+      if (!s.active || !t?.hittable || hitSet.has(t)) return;
+      hitSet.add(t);
+      const angle = Math.atan2(s.body.velocity.y, s.body.velocity.x);
+      hitTarget(t, cfg.tdmg, { enh, angle, kb: cfg.kb, weapon: 'axe' });
     };
     s.onHitEnemy = hit;
-    s.onHitBreakable = hit;
-    s.onHitSolid = land;
+    s.onHitBreakable = (t) => { hit(t); turnBack(); };
+    s.onHitSolid = turnBack;
     s.on('destroy', () => { if (this.shot === s) this.shot = null; });
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'axe', angle: aim, kind: 'throw' });
   }
 
-  /** 落地：在地上放一把斧头，等主角捡 */
-  land(x, y, rot) {
-    const scene = this.ctx.scene, b = this.ctx.room.bounds;
-    x = Phaser.Math.Clamp(x, b.left + 14, b.right - 14);
-    y = Phaser.Math.Clamp(y, b.top + 14, b.bottom - 14);
-    this.state = 'ground';
-    this.groundPos = { x, y };
-    const key = tex(scene, this.texture, 'weapon_axe');
-    const g = scene.add.image(x, y, key).setRotation(rot).setDepth(y - 1);
-    g.setScale(cells(0.9) / Math.max(g.width, g.height));
-    if (this.enh) g.setTint(0xfff0b0);
-    // 落地弹一下，之后轻轻闪，提示可以捡
-    scene.tweens.add({ targets: g, scaleX: g.scaleX * 1.25, scaleY: g.scaleY * 1.25, yoyo: true, duration: 90 });
-    scene.tweens.add({ targets: g, alpha: 0.55, yoyo: true, repeat: -1, duration: 450, delay: 300 });
-    this.ground = g;
-    bus.emit(EV.WEAPON_STATE, { slot: this.slot, id: 'axe', grayed: true });
-  }
-
-  /** 每帧（场景 update 事件，切走武器后也会跑）：主角走到斧头旁就捡回 */
-  checkPickup() {
-    if (this.state !== 'ground') return;
-    const p = this.ctx.player;
-    if (!p || p.dead) return;
-    const g = this.groundPos;
-    if (Math.hypot(p.x - g.x, p.y - g.y) < p.radius + PICKUP_EXTRA) this.pickup();
-  }
-
+  /** 回程飞到主角身边：接住并恢复武器栏，保留 squash 和白圈反馈。 */
   pickup() {
     const scene = this.ctx.scene, p = this.ctx.player;
-    this.clearGround();
+    this.shot?.destroy();
+    this.shot = null;
     this.state = 'hand';
     this.hidden = false;
     this.cd = 0;
@@ -165,15 +159,13 @@ class Axe {
     bus.emit(EV.WEAPON_STATE, { slot: this.slot, id: 'axe', grayed: false });
   }
 
-  clearGround() {
-    if (this.ground) { this.ctx.scene.tweens.killTweensOf(this.ground); this.ground.destroy(); this.ground = null; }
-    this.groundPos = null;
-  }
-
   onUnequip() {
     this.chain?.stop();
     // 投掷动作被切武器打断、斧头还没出手：当作没扔
-    if (this.state === 'flying' && !this.shot) this.state = 'hand';
+    if (this.state === 'flying' && !this.shot) {
+      this.state = 'hand';
+      bus.emit(EV.WEAPON_STATE, { slot: this.slot, id: 'axe', grayed: false });
+    }
     Object.assign(this.pose, REST_POSE, { aim: null, trail: false, frame: null });
   }
 
@@ -181,9 +173,7 @@ class Axe {
     const wasOut = this.state !== 'hand';
     this.chain?.stop();
     this.ctx.scene.tweens.killTweensOf(this.pose);
-    this.ctx.scene.events.off('update', this.onSceneUpdate);
     if (this.shot) { this.shot.destroy(); this.shot = null; }
-    this.clearGround();
     this.state = 'hand';
     this.hidden = false;
     if (wasOut) bus.emit(EV.WEAPON_STATE, { slot: this.slot, id: 'axe', grayed: false });

@@ -266,7 +266,8 @@ export class Player {
       s.setTexture(key);
       const disp = CONFIG.display.weapons[w.id] || { length: 1, gripX: 0.12 };
       s.setOrigin(disp.gripX, 0.5);
-      s.setScale(cells(disp.length) / (imageInfo(key)?.w || s.width));
+      const info = imageInfo(key);
+      s.setScale(cells(disp.length) / Math.max(info?.w || s.width, info?.h || s.height));
     }
     // 姿势：off 是相对基准方向的偏转（朝右时正值往下转；朝左时自动镜像，所以挥砍总是从上往下）
     // 基准方向：武器出手时用 pose.aim（锁定出手方向），待命时用角色朝向

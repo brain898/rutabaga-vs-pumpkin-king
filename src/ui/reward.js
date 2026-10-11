@@ -161,8 +161,9 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
 
     function fitIcon(img, key) {
       img.setTexture(key).setRotation(-Math.PI / 4);
-      const w = imageInfo(key)?.w || img.width;
-      img.setScale(ICON / w * 1.1);
+      const info = imageInfo(key);
+      const size = Math.max(info?.w || img.width, info?.h || img.height);
+      img.setScale(ICON / size * 1.1);
     }
     function tickReels(dt) {
       reels.forEach((r, i) => {
@@ -204,8 +205,8 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
     }
     function popWeapon(id, enh) {
       const img = scene.add.image(MACHINE.x, my(WIN.y) + 10, wkey(scene, id, enh)).setDepth(29).setRotation(-Math.PI / 4);
-      const w = imageInfo(wkey(scene, id, enh))?.w || img.width;
-      const s = 110 / w;
+      const info = imageInfo(wkey(scene, id, enh));
+      const s = 110 / Math.max(info?.w || img.width, info?.h || img.height);
       img.setScale(s * 0.2);
       scene.tweens.add({ targets: img, scale: s, y: my(WIN.y) - 30, duration: 380, ease: 'Back.Out' });
       scene.tweens.add({ targets: img, alpha: 0, y: img.y - 60, delay: 1200, duration: 450, onComplete: () => img.destroy() });
@@ -311,7 +312,8 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
     const head = text(scene, 480, 190, 'Weapon slots full', 26, COLORS.gold).setDepth(D2 + 2);
     const key = wkey(scene, id, enh);
     const ic = scene.add.image(380, 240, key).setDepth(D2 + 2).setRotation(-Math.PI / 4);
-    ic.setScale(52 / (imageInfo(key)?.w || ic.width) * 1.2);
+    const info = imageInfo(key);
+    ic.setScale(52 / Math.max(info?.w || ic.width, info?.h || ic.height) * 1.2);
     const sub = text(scene, 420, 240, `New: ${wname(id)}${enh ? ' (enhanced)' : ''}`, 20, COLORS.text, { ox: 0 }).setDepth(D2 + 2);
     modal.push(dim, panel, head, ic, sub);
     const choose = (slot) => {
