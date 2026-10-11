@@ -3,9 +3,9 @@
 // 吸血鬼、僵尸、女巫：v2 第三节【测】，字段名和测试机 MON_FIELDS 一致（count 是测试机的每波数量，游戏里不用，刷怪看 levels.js）。
 // 骷髅：v2 第四节。距离：格；速度：格/秒；时间：秒。
 export const MONSTERS = {
-  vamp: { name: 'Vampire', count: 2, hp: 100, spd: 2.6, dmg: 10, cd: 1, reach: 0.5 },
+  vamp: { name: 'Vampire', count: 2, hp: 100, spd: 2.6, dmg: 10, cd: 1, reach: 0.5, biteTime: 0.25, biteTol: 0.1 }, // biteTime 撕咬前摇（秒）、biteTol 咬中容差（格，测试机 6 像素）
   zomb: { name: 'Zombie', count: 1, hp: 100, spd: 1.3, dmg: 15, cd: 2.5, trigger: 4, tele: 0.6, dash: 9, dashDur: 0.45 },
-  witch: { name: 'Witch', count: 1, hp: 100, spd: 1.8, dmg: 8, cd: 1.8, keep: 5, pspd: 5 },
+  witch: { name: 'Witch', count: 1, hp: 100, spd: 1.8, dmg: 8, cd: 1.8, keep: 5, pspd: 5, band: 0.5, castRange: 11, range: 14, castTime: 0.2 }, // band 保持距离的容差带（格）、castRange 多近才扔、range 南瓜最远飞多少格、castTime 施法小动作
   skel: {
     name: 'Skeleton',
     hp: 100,          // 【定】
@@ -20,13 +20,15 @@ export const MONSTERS = {
     dmg: 8,           // 去程、回程各能打中一次【建议】
     windup: 0.4,      // 扔骨头前摇【建议】
     cdAfterCatch: 0.8, // 骨头回手后再等多久才扔下一根【建议】
+    band: 0.5,        // 保持距离的容差带（格），写法同女巫
+    throwRange: 6,    // 距玩家多近才扔骨头（格）
   },
 };
 
 /** 碰撞半径和显示大小（格）。半径按测试机换算：玩家 18px、吸血鬼 17px、僵尸 21px、女巫 17px（测试机 1 格 = 60px） */
 export const MONSTER_DISPLAY = {
-  vamp: { texture: 'enemy_vampire', radius: 0.28, canvas: 1.5 },
-  zomb: { texture: 'enemy_zombie', radius: 0.35, canvas: 1.6 },
-  witch: { texture: 'enemy_witch', radius: 0.28, canvas: 1.7 },
-  skel: { texture: 'enemy_skeleton', radius: 0.3, canvas: 1.6, pileTexture: 'skeleton_pile' },
+  vamp: { texture: 'enemy_vampire', radius: 0.28, canvas: 1.5, burst: 0x8a1030 },
+  zomb: { texture: 'enemy_zombie', radius: 0.35, canvas: 1.6, burst: 0x6bbf4a },
+  witch: { texture: 'enemy_witch', radius: 0.28, canvas: 1.7, burst: 0x9a5cd0, shot: { texture: 'proj_hex', h: 0.7, r: 0.14 } },
+  skel: { texture: 'enemy_skeleton', radius: 0.3, canvas: 1.6, pileTexture: 'skeleton_pile', burst: 0xf0ead8, shot: { texture: 'proj_bone', w: 0.8, r: 0.16 } },
 };

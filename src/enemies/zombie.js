@@ -3,6 +3,7 @@
 import { CONFIG, cells } from '../config/index.js';
 import { Enemy } from '../entities/enemy.js';
 import { telegraphLine } from '../core/fx.js';
+import { deathBurst } from './common.js';
 
 export class Zombie extends Enemy {
   constructor(scene, x, y, opts) {
@@ -33,6 +34,7 @@ export class Zombie extends Enemy {
         this.state = 'dash';
         this.t = c.dashDur;
         this.solidToPlayer = false; // 冲刺时穿过玩家，不被推开
+        this.view.squash(1.3, 0.78, 160); // 冲出去时拉长一下
       }
     } else if (this.state === 'dash') {
       this.moveAngle(this.dir, c.dash);
@@ -67,6 +69,8 @@ export class Zombie extends Enemy {
     // 测试机：冲刺中被击退就打断，进入冷却
     if (this.state === 'dash') this.endDash();
   }
+
+  die(o) { deathBurst(this); super.die(o); }
 
   clearWarn() {
     if (this.warn) { this.warn.destroy(); this.warn = null; }
