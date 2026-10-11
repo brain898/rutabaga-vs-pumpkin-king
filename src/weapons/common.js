@@ -2,6 +2,7 @@
 import { bus, EV } from '../core/events.js';
 import { imageInfo, tex } from '../core/assets.js';
 import { audioState } from '../core/sfx.js';
+import { playFx } from '../core/fx-anim.js';
 
 /**
  * 生成一个玩家弹道（箭、光球、飞斧共用）。速度、射程、长度、半径单位都是像素。
@@ -35,9 +36,74 @@ export function spawnShot(ctx, o) {
   return s;
 }
 
-/** 近战挥砍弧光：白色（强化版金色）月牙，大小贴合 arc 和 reach */
-export function slashFx(ctx, aim, reach, arcDeg, enh) {
+/** 强化版（enh）的特效色调：橙色烛火 */
+export const ENH_TINT = 0xffa040;
+
+/**
+ * 近战挥砍拖尾（美术 v4 的帧动画，图统一画成凸面朝右，按攻击方向旋转，朝左时上下镜像，和旧月牙的处理一致）。
+ * 清单里没有这张特效时返回 null，调用方继续用旧的月牙。
+ * @param {{ scale?: number, tint?: number }} [o] scale 放大倍数；tint 染色（重击金色、强化版橙色）
+ */
+export function slashAnim(ctx, key, aim, reach, o = {}) {
   const scene = ctx.scene, p = ctx.player;
+  const side = Math.cos(aim) < 0 ? -1 : 1;
+  const x = p.x + Math.cos(aim) * reach * 0.5, y = p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.45;
+  const fx = playFx(scene, key, x, y, reach * 2.0 * (o.scale ?? 1), { rot: aim, depth: p.y + 50 });
+  if (!fx) return null;
+  fx.setFlipY(side < 0);
+  if (o.tint != null) fx.setTint(o.tint);
+  return fx;
+}
+
+/** 几颗向外飞散、淡出的火星（强化版武器用） */
+export function embers(scene, x, y, n = 5, spread = 28) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = spread * (0.5 + Math.random());
+    const c = scene.add.circle(x, y, 2 + Math.random() * 2, Math.random() < 0.5 ? 0xffb347 : 0xff6a1f, 0.95).setDepth(y + 60);
+    scene.tweens.add({ targets: c, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d - 10, alpha: 0, duration: 320 + Math.random() * 200, ease: 'Cubic.Out', onComplete: () => c.destroy() });
+  }
+}
+
+/** 在 (x, y) 播一个命中类特效，强化版染橙色并带火星。清单里没有这张特效返回 null */
+export function hitAnim(scene, key, x, y, size, enh, o = {}) {
+  const fx = playFx(scene, key, x, y, size, o);
+  if (!fx) return null;
+  if (enh) { fx.setTint(ENH_TINT); embers(scene, x, y, 5, size * 0.4); }
+  return fx;
+}
+
+/**
+ * 飞行中留残影：每隔 interval 秒在弹道位置放一个淡出的小东西。用法：在弹道 tick 里调 trail.step(dt)。
+ * make(x, y) 返回一个已设好位置、大小、深度的显示对象，这里负责淡出和销毁。
+ */
+export function trailEmitter(scene, s, make, { interval = 0.04, life = 180, alpha = 0.45 } = {}) {
+  let t = 0;
+  return {
+    step(dt) {
+      t -= dt;
+      if (t > 0 || !s.active) return;
+      t = interval;
+      const g = make(s.x, s.y);
+      if (!g) return;
+      g.setAlpha(alpha);
+      scene.tweens.add({ targets: g, alpha: 0, duration: life, onComplete: () => g.destroy() });
+    },
+  };
+}
+
+/**
+ * 近战挥砍弧光：有美术特效（fxKey）就播帧动画，没有就用白色（强化版金色）月牙，大小贴合 arc 和 reach。
+ * 强化版：特效叠橙色色调，加几颗火星。
+ */
+export function slashFx(ctx, aim, reach, arcDeg, enh, fxKey) {
+  const scene = ctx.scene, p = ctx.player;
+  if (fxKey) {
+    const fx = slashAnim(ctx, fxKey, aim, reach, { scale: 0.85 + (arcDeg / 110) * 0.15, tint: enh ? ENH_TINT : undefined });
+    if (fx) {
+      if (enh) embers(scene, p.x + Math.cos(aim) * reach * 0.7, p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.6, 5, 30);
+      return;
+    }
+  }
   const side = Math.cos(aim) < 0 ? -1 : 1;
   const arc = scene.add.image(p.x + Math.cos(aim) * reach * 0.55, p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.5, tex(scene, 'fx_slash'));
   const s = ((reach * 0.95) / arc.height) * (0.8 + (arcDeg / 110) * 0.2);

@@ -10,6 +10,7 @@ import { tex } from '../core/assets.js';
 import { shake, hitstop, burst } from '../core/fx.js';
 import { sfx } from '../core/sfx.js';
 import { REST_POSE } from '../entities/player.js';
+import { slashAnim, embers, ENH_TINT } from './common.js';
 
 /** 挥砍各段时长（毫秒）。总长 290 毫秒，比攻速封顶时的攻击间隔 500 毫秒短 */
 const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
@@ -83,14 +84,20 @@ class Sword {
       if (hits) { shake(scene, 0.18, 120); hitstop(scene, 0.07); }
     }
 
-    // 挥砍弧光：白色月牙，凸面朝外，从小放大再淡出；朝左时镜像，和挥动方向一致
-    const side = Math.cos(aim) < 0 ? -1 : 1;
-    const arc = scene.add.image(p.x + Math.cos(aim) * reach * 0.55, p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.5, tex(scene, 'fx_slash'));
-    const s = ((reach * 0.95) / arc.height) * (heavy ? 1.3 : 1);
-    arc.setRotation(aim).setFlipY(side < 0).setDepth(p.y + 50).setAlpha(0.95).setScale(s * 0.6);
-    if (heavy) arc.setTint(0xffd36b);
-    scene.tweens.add({ targets: arc, scale: s, duration: 90, ease: 'Quad.Out' });
-    scene.tweens.add({ targets: arc, alpha: 0, delay: 60, duration: 140, onComplete: () => arc.destroy() });
+    // 挥砍拖尾：有美术帧动画（fx_slash_sword）就播它，重击放大染金、强化版染橙加火星；没有就用旧的白色月牙
+    // （凸面朝外，从小放大再淡出；朝左时镜像，和挥动方向一致）
+    const tint = heavy ? 0xffd36b : this.enh ? ENH_TINT : undefined;
+    if (slashAnim(this.ctx, 'fx_slash_sword', aim, reach, { scale: heavy ? 1.3 : 1, tint })) {
+      if (this.enh) embers(scene, p.x + Math.cos(aim) * reach * 0.7, p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.6, heavy ? 8 : 5, 30);
+    } else {
+      const side = Math.cos(aim) < 0 ? -1 : 1;
+      const arc = scene.add.image(p.x + Math.cos(aim) * reach * 0.55, p.y - p.radius * 0.4 + Math.sin(aim) * reach * 0.5, tex(scene, 'fx_slash'));
+      const s = ((reach * 0.95) / arc.height) * (heavy ? 1.3 : 1);
+      arc.setRotation(aim).setFlipY(side < 0).setDepth(p.y + 50).setAlpha(0.95).setScale(s * 0.6);
+      if (heavy) arc.setTint(0xffd36b);
+      scene.tweens.add({ targets: arc, scale: s, duration: 90, ease: 'Quad.Out' });
+      scene.tweens.add({ targets: arc, alpha: 0, delay: 60, duration: 140, onComplete: () => arc.destroy() });
+    }
 
     // 身体往攻击方向送一下
     p.view.nudge(Math.cos(aim) * 6, Math.sin(aim) * 4, 180);

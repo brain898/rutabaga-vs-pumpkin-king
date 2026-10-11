@@ -1,10 +1,11 @@
 // 法杖：左键发紫色光球，命中减速。pierce 为 true 时穿透（每个目标只打一次）。
+import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
 import { hitTarget } from '../core/combat.js';
 import { REST_POSE } from '../entities/player.js';
-import { spawnShot } from './common.js';
+import { spawnShot, hitAnim, trailEmitter, ENH_TINT } from './common.js';
 
 class Staff {
   constructor(ctx, o) {
@@ -53,16 +54,22 @@ class Staff {
     // 呼吸缩放，看起来在跳动
     scene.tweens.add({ targets: s, scaleX: s.scaleX * 1.12, scaleY: s.scaleY * 1.12, yoyo: true, repeat: -1, duration: 160 });
     s.on('destroy', () => scene.tweens.killTweensOf(s));
+    // 飞行时留紫色小光点（强化版橙色）；打中或飞到射程尽头时炸开紫色灯火（美术 v4 的 fx_magic，没有这张图就什么都不加）
+    const sparks = trailEmitter(scene, s, (tx, ty) => scene.add.circle(tx + Phaser.Math.Between(-4, 4), ty + Phaser.Math.Between(-4, 4), 3 + Math.random() * 2, enh ? ENH_TINT : 0xb86bff).setDepth(s.depth - 1),
+      { interval: 0.03, life: 240, alpha: 0.7 });
+    const pop = () => hitAnim(scene, 'fx_magic', s.x, s.y, cells(1.4), enh);
+    s.tick = (dt) => { sparks.step(dt); if (s.baseTick(dt)) { pop(); s.destroy(); } };
     const hitSet = new Set();
     const hit = (t) => {
       if (hitSet.has(t)) return;
       hitSet.add(t);
+      pop();
       hitTarget(t, cfg.dmg, { enh, angle: aim, kb: cfg.kb, slow: { pct: cfg.slow, dur: cfg.slowDur }, weapon: 'staff' });
       if (!cfg.pierce) s.destroy();
     };
     s.onHitEnemy = hit;
     s.onHitBreakable = hit;
-    s.onHitSolid = () => s.destroy();
+    s.onHitSolid = () => { pop(); s.destroy(); };
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'staff', angle: aim, kind: 'shot' });
   }
 

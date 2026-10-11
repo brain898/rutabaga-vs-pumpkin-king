@@ -8,7 +8,7 @@ import { bus, EV } from '../core/events.js';
 import { meleeArc, hitTarget } from '../core/combat.js';
 import { tex } from '../core/assets.js';
 import { REST_POSE } from '../entities/player.js';
-import { spawnShot, slashFx } from './common.js';
+import { spawnShot, slashFx, trailEmitter, ENH_TINT } from './common.js';
 
 const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
 const PICKUP_EXTRA = 26;   // 测试机：捡斧头距离 = 主角半径 + 26 像素
@@ -67,7 +67,7 @@ class Axe {
     meleeArc(this.ctx, p.x, p.y, aim, reach, cfg.arc, p.radius, (t, a) => {
       hitTarget(t, cfg.dmg, { enh: this.enh, angle: a, kb: cfg.kb, weapon: 'axe' });
     });
-    slashFx(this.ctx, aim, reach, cfg.arc, this.enh);
+    slashFx(this.ctx, aim, reach, cfg.arc, this.enh, 'fx_slash_axe');
     p.view.nudge(Math.cos(aim) * 6, Math.sin(aim) * 4, 180);
     p.view.squash(1.1, 0.92, 160);
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'axe', angle: aim, kind: 'melee' });
@@ -103,8 +103,15 @@ class Axe {
     s.setRotation(aim);
     if (enh) s.setTint(0xfff0b0);
     this.shot = s;
+    // 飞行时留几个淡出的旋转残影（和飞斧同样的图、角度、大小，强化版橙色）
+    const scene = this.ctx.scene;
+    const ghosts = trailEmitter(scene, s, (gx, gy) => {
+      const g = scene.add.image(gx, gy, s.texture.key).setScale(s.scaleX, s.scaleY).setRotation(s.rotation).setDepth(s.depth - 1);
+      g.setTintFill(enh ? ENH_TINT : 0xd9c7a8);
+      return g;
+    }, { interval: 0.035, life: 200, alpha: 0.4 });
     const land = () => { if (this.state === 'flying') this.land(s.x - Math.cos(aim) * 8, s.y - Math.sin(aim) * 8, s.rotation); s.destroy(); };
-    s.tick = (dt) => { if (s.baseTick(dt)) land(); };
+    s.tick = (dt) => { ghosts.step(dt); if (s.baseTick(dt)) land(); };
     const hit = (t) => {
       if (this.state !== 'flying') return;
       hitTarget(t, cfg.tdmg, { enh, angle: aim, kb: cfg.kb, weapon: 'axe' });

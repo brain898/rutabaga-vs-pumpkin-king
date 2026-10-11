@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T09:50:40.499Z",
+  "generated": "2026-10-11T10:09:47.081Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -735,20 +735,20 @@
       "frames": 4,
       "hands": [
         [
-          0.8112,
-          0.4049
+          0.7497,
+          0.5144
         ],
         [
-          0.4301,
-          0.7831
+          0.0118,
+          0.6939
         ],
         [
-          0.1408,
-          0.7244
+          0.2129,
+          0.7698
         ],
         [
-          0.7956,
-          0.7236
+          0.7375,
+          0.7685
         ]
       ]
     },
@@ -761,20 +761,20 @@
       "frames": 4,
       "hands": [
         [
-          0.2025,
-          0.4651
+          0.2548,
+          0.55
         ],
         [
-          0.8127,
-          0.8067
+          0.776,
+          0.8749
         ],
         [
-          0.7681,
-          0.8784
+          0.723,
+          0.8921
         ],
         [
-          0.3734,
-          0.7576
+          0.3958,
+          0.7929
         ]
       ]
     },
@@ -787,20 +787,20 @@
       "frames": 4,
       "hands": [
         [
-          0.2208,
-          0.3785
+          0.2451,
+          0.431
         ],
         [
-          0.8476,
-          0.6659
+          1.007,
+          0.6321
         ],
         [
-          0.8643,
-          0.7501
+          0.8277,
+          0.766
         ],
         [
-          0.1968,
-          0.6638
+          0.2274,
+          0.6884
         ]
       ]
     },
@@ -890,6 +890,46 @@
       "frameHeight": 256,
       "frames": 4,
       "fps": 12
+    },
+    "fx_slash_sword": {
+      "url": "assets/fx_slash_sword.png",
+      "kind": "fx",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 24
+    },
+    "fx_slash_axe": {
+      "url": "assets/fx_slash_axe.png",
+      "kind": "fx",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 22
+    },
+    "fx_crack": {
+      "url": "assets/fx_crack.png",
+      "kind": "fx",
+      "frameWidth": 320,
+      "frameHeight": 320,
+      "frames": 4,
+      "fps": 14
+    },
+    "fx_magic": {
+      "url": "assets/fx_magic.png",
+      "kind": "fx",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 20
+    },
+    "fx_arrow_hit": {
+      "url": "assets/fx_arrow_hit.png",
+      "kind": "fx",
+      "frameWidth": 192,
+      "frameHeight": 192,
+      "frames": 4,
+      "fps": 20
     }
   },
   "audio": {

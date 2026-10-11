@@ -7,6 +7,7 @@ import { bus, EV } from '../core/events.js';
 import { inCircle, hitTarget } from '../core/combat.js';
 import { shake, hitstop } from '../core/fx.js';
 import { REST_POSE } from '../entities/player.js';
+import { hitAnim } from './common.js';
 
 class Hammer {
   constructor(ctx, o) {
@@ -78,6 +79,8 @@ class Hammer {
     });
     if (hits) hitstop(scene, 0.09); // 大锤顿帧最长
     shake(scene, 0.45, 200);
+    // 砸地落点的裂纹（美术 v4 的扁椭圆），大小盖住伤害范围，压在角色下面；没有这张图就只有下面的尘土圈
+    hitAnim(scene, 'fx_crack', cx, cy, r * 2.8, this.enh, { depth: cy - 3 });
     this.dust(cx, cy, r);
     p.view.nudge(Math.cos(aim) * 8, Math.sin(aim) * 5, 200);
     p.view.squash(1.12, 0.88, 200);
