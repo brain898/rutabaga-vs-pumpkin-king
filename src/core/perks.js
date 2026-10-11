@@ -106,16 +106,22 @@ export function setupPerks(scene) {
         emberT -= dt;
         if (emberT <= 0) {
           emberT = 0.045;
-          const g = scene.add.ellipse(p.x, p.y + p.radius * 0.6, cells(P.ember.radius) * 2, cells(P.ember.radius) * 1.1, 0xff7a1f, 0.55)
-            .setDepth(DEPTH.ground + 4).setBlendMode(Phaser.BlendModes.ADD);
-          fires.push({ x: p.x, y: p.y, t: P.ember.life, g, tick: 0 });
+          const key = tex(scene, 'fx_ember');
+          const g = scene.add.image(p.x, p.y + p.radius * 0.6, key).setOrigin(0.5, 0.9)
+            .setDepth(DEPTH.ground + 4).setFlipX(Math.random() < 0.5);
+          const scale = cells(P.ember.radius) * 1.6 / (imageInfo(key)?.w || g.width);
+          g.setScale(scale).setAlpha(0);
+          fires.push({ x: p.x, y: p.y, t: P.ember.life, g, scale, phase: Math.random() * Math.PI * 2, tick: 0 });
         }
       }
       for (let i = fires.length - 1; i >= 0; i--) {
         const f = fires[i];
         f.t -= dt;
         f.tick -= dt;
-        f.g.setAlpha(0.55 * Math.min(1, f.t / 0.4) * (0.85 + 0.15 * Math.sin(scene.time.now / 60 + i)));
+        const pulse = Math.sin(scene.time.now / 95 + f.phase);
+        const grow = Math.min(1, (P.ember.life - f.t) / 0.12), fade = Math.min(1, Math.max(0, f.t) / 0.4);
+        f.g.setScale(f.scale * (1 + pulse * 0.06));
+        f.g.setAlpha(0.85 * grow * fade);
         if (f.tick <= 0) {
           f.tick = 0.25;
           for (const en of ctx.enemies) {

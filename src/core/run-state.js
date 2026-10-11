@@ -2,7 +2,7 @@
 // 修改状态请用这里的方法，它们会发事件通知 HUD 等模块；不要直接改字段。
 import { CONFIG } from '../config/index.js';
 import { bus, EV } from './events.js';
-import { firstNode, levelCfg } from './route.js';
+import { firstNode, levelCfg, makeNode } from './route.js';
 
 class RunState {
   constructor() { this.reset(); }
@@ -13,8 +13,8 @@ class RunState {
     this.roomIndex = 0;
     /** 本关已经出现过的宝箱房、老虎机房次数（限制每关最多几次） */
     this.levelUsed = {};
-    /** 午夜时钟：t 已走秒数，limit 这一关的总秒数，midnight 是否已经到了午夜 */
-    this.clock = { t: 0, limit: levelCfg(1).midnight, midnight: false };
+    /** 午夜时钟：t 本房已走秒数，limit 每房总秒数，stage 已触发档位 */
+    this.resetClock();
     /** 已拿的行为卡 { jack: true, ... } */
     this.perks = {};
     /** 卡牌加成，单位 %。hpMul 只在 hpMode = 'mul' 时用 */
@@ -41,34 +41,49 @@ class RunState {
   get isLastRoom() { return this.node.boss; }
 
   /**
-   * 走进一扇门：换到下一个房间节点。entry = 从哪一边进来。换关时午夜时钟和本关计数重置。
+   * 走进一扇门：每房重置时钟，换关时重置本关计数。entry = 从哪一边进来。
    * @param {object} node core/route.js 造的节点
    * @param {'bottom'|'left'|'right'} entry
    */
   enterNode(node, entry = 'bottom') {
     if (node.level !== this.node.level) {
       this.levelUsed = {};
-      this.clock = { t: 0, limit: levelCfg(node.level).midnight, midnight: false };
     }
     node.entry = entry;
     this.node = node;
+    this.resetClock();
     this.roomIndex++;
     if (node.type === 'treasure' || node.type === 'slots') this.levelUsed[node.type] = (this.levelUsed[node.type] || 0) + 1;
+  }
+
+  /** 从隐藏房间开始（调试 ?secret=1 用）：全部武器到手，房间里自选强化版和卡牌 */
+  startAtSecret() {
+    this.node = makeNode(1, 0, 'secret');
+    this.resetClock();
+    this.unlockAllWeapons();
   }
 
   /** 从某一关第 1 间开始（调试 ?level=2 用） */
   startAtLevel(level) {
     this.node = firstNode(level);
-    this.clock = { t: 0, limit: levelCfg(level).midnight, midnight: false };
+    this.resetClock();
   }
 
   // ---------- 午夜时钟 ----------
+  resetClock() { this.clock = { t: 0, limit: CONFIG.midnight.roomSeconds, midnight: false, stage: 0 }; }
+  get clockVisible() { return CONFIG.midnight.enabled && ['combat', 'elite', 'guard'].includes(this.node.type); }
   /** 这间房里时钟走不走：只有战斗房走，Boss 房不走 */
-  get clockRunning() { return CONFIG.midnight.enabled && this.node.fight && !this.node.boss && !this.clock.midnight; }
+  get clockRunning() { return this.clockVisible && !this.clock.midnight; }
   /** 走 dt 秒，刚好到午夜的那一帧返回 true */
   tickClock(dt) {
     if (!this.clockRunning) return false;
-    this.clock.t += dt;
+    this.clock.t = Math.min(this.clock.limit, this.clock.t + dt);
+    for (let i = this.clock.stage; i < CONFIG.midnight.stages.length; i++) {
+      const stage = CONFIG.midnight.stages[i];
+      if (this.clockHour + 1e-9 < stage.hour) break;
+      this.clock.stage = i + 1;
+      bus.emit(EV.CLOCK_HOUR, { hour: stage.hour, stage: i + 1, level: this.level, index: this.roomIndex });
+    }
     if (this.clock.t >= this.clock.limit) { this.clock.t = this.clock.limit; this.clock.midnight = true; return true; }
     return false;
   }
@@ -150,6 +165,30 @@ class RunState {
     bus.emit(EV.HP_CHANGED, { hp: this.hp, maxHp: after });
   }
 
+  /** 去掉一张已拿的卡（隐藏房间的卡牌祭坛用）：数值卡扣回加成，行为卡失效。没拿过返回 false */
+  removeCard(card) {
+    const i = this.cards.findIndex((c) => (card.perk ? c.perk === card.perk : !c.perk && c.stat === card.stat && c.val === card.val));
+    if (i < 0) return false;
+    this.cards.splice(i, 1);
+    if (card.perk) delete this.perks[card.perk];
+    else if (card.stat === 'hp') { this.buffs.hp -= card.val; this.buffs.hpMul /= 1 + card.val / 100; }
+    else this.buffs[card.stat] -= card.val;
+    this.hp = Math.min(this.hp, this.maxHp());
+    bus.emit(EV.CARD_PICKED, { card });
+    bus.emit(EV.HP_CHANGED, { hp: this.hp, maxHp: this.maxHp() });
+    return true;
+  }
+
+  /** 清空所有卡（加成归零、行为卡全部失效），血量按新上限截断 */
+  clearCards() {
+    this.cards = [];
+    this.perks = {};
+    this.buffs = { hp: 0, hpMul: 1, crit: 0, spd: 0, atk: 0, aspd: 0 };
+    this.hp = Math.min(this.hp, this.maxHp());
+    bus.emit(EV.CARD_PICKED, { card: null });
+    bus.emit(EV.HP_CHANGED, { hp: this.hp, maxHp: this.maxHp() });
+  }
+
   // ---------- 武器 ----------
   get activeWeapon() { return this.weapons[this.activeSlot]; }
 
@@ -186,6 +225,15 @@ class RunState {
   setActiveSlot(i) {
     if (i === this.activeSlot || !this.weapons[i]) return;
     this.activeSlot = i;
+    this._weaponsChanged();
+  }
+  /** 隐藏房间：武器栏扩成每种武器一格，全部拿到手（已有的强化版保留） */
+  unlockAllWeapons() {
+    const ids = CONFIG.weaponIds;
+    const had = this.weapons.filter(Boolean);
+    const cur = this.activeWeapon?.id;
+    this.weapons = ids.map((id) => ({ id, enh: !!had.find((w) => w.id === id)?.enh }));
+    this.activeSlot = Math.max(0, ids.indexOf(cur));
     this._weaponsChanged();
   }
   /** 切到下一把（滚轮） */

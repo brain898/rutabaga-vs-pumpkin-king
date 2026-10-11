@@ -27,6 +27,8 @@ export class RoomScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     const info = run.roomInfo;
+    run.resetClock();
+    listen(this, EV.CLOCK_HOUR, this.onClockHour, this);
     this.hitstop = 0;
     this.cleared = false;
     this.leaving = false;
@@ -103,7 +105,7 @@ export class RoomScene extends Phaser.Scene {
       for (let i = 0; i < n; i++) {
         const pos = type === 'king' ? { x: cells(7.5), y: cells(4) } : room.spawnPoint(p, cells(CONFIG.room.minSpawnDist));
         const e = spawnEnemy(this, type, pos.x, pos.y);
-        if (run.clock.midnight) e.enrage?.();
+        if (run.clockVisible) e.setClockStage?.(run.clock.stage);
         this.ctx.enemies.push(e);
       }
     }
@@ -146,8 +148,17 @@ export class RoomScene extends Phaser.Scene {
   }
 
   onCleared() {
+    if (this.cleared) return;
     const info = this.ctx.info;
     this.cleared = true;
+    if (run.clockVisible && !run.clock.midnight) {
+      const bonus = CONFIG.midnight.bonus;
+      const n = Math.min(bonus.max, Math.floor((run.clock.limit - run.clock.t) / bonus.perSeconds));
+      if (n > 0) {
+        run.addPumpkins(n);
+        floatText(this, this.ctx.player.x, this.ctx.player.y - 82, `+${n} pumpkins early!`, '#ffd36b');
+      }
+    }
     // 清房回血
     const h = run.heal(CONFIG.route.clearHeal);
     if (h > 0) floatText(this, this.ctx.player.x, this.ctx.player.y - 50, '+' + Math.round(h), '#7fd46b');
@@ -175,9 +186,15 @@ export class RoomScene extends Phaser.Scene {
     this.openOverlay('slots');
   }
 
+  /** 隐藏房间里按 E：打开卡牌祭坛（全部卡牌自选） */
+  openDeck() {
+    if (this.overlay || this.leaving) return;
+    this.openOverlay('deck');
+  }
+
   /**
-   * 结算界面叠在房间上面（房间暂停，看得见）。mode：'cards' 卡牌三选一 + 重抽；'slots' 老虎机。
-   * @param {'cards'|'slots'} mode
+   * 结算界面叠在房间上面（房间暂停，看得见）。mode：'cards' 卡牌三选一 + 重抽；'slots' 老虎机；'deck' 隐藏房间的全部卡牌。
+   * @param {'cards'|'slots'|'deck'} mode
    * @param {() => void} [done] 关掉之后调用
    */
   openOverlay(mode, done) {
@@ -194,7 +211,20 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
-  /** 午夜：钟响三声，画面闪紫，所有怪狂暴 */
+  /** 整点：当前房间怪物逐档加压，前两档只响一声、短横幅 */
+  onClockHour({ hour, stage }) {
+    for (const e of this.ctx.enemies) if (e.alive) e.setClockStage?.(stage);
+    if (hour === 24) return; // 午夜保留三声钟、闪屏和强横幅
+    sfx.bell();
+    const banner = this.add.text(GAME_W / 2, GAME_H / 2 - 20, `${hour - 12} PM`, {
+      fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '34px', fontStyle: 'bold',
+      color: '#ffd36b', stroke: '#1a1020', strokeThickness: 5, resolution: RENDER_SCALE,
+    }).setOrigin(0.5).setDepth(DEPTH.hud + 450).setScale(0.8);
+    this.tweens.add({ targets: banner, scale: 1, duration: 220, ease: 'Back.Out' });
+    this.tweens.add({ targets: banner, alpha: 0, delay: 650, duration: 350, onComplete: () => banner.destroy() });
+  }
+
+  /** 午夜：钟响三声，画面闪紫，当前房间所有小怪狂暴 */
   onMidnight() {
     const ctx = this.ctx;
     for (const e of ctx.enemies) if (e.alive) e.enrage?.();
@@ -204,11 +234,11 @@ export class RoomScene extends Phaser.Scene {
     const mk = (y, str, size, color) => this.add.text(GAME_W / 2, y, str, {
       fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: 7, resolution: RENDER_SCALE,
     }).setOrigin(0.5).setDepth(DEPTH.hud + 450).setScale(0.6);
-    const a = mk(GAME_H / 2 - 30, 'MIDNIGHT!', 52, '#ff6a5e'), b = mk(GAME_H / 2 + 20, 'The pumpkins rage until the next field.', 20, '#f3e9dc');
+    const a = mk(GAME_H / 2 - 30, 'MIDNIGHT!', 52, '#ff6a5e'), b = mk(GAME_H / 2 + 20, 'The pumpkins rage!', 20, '#f3e9dc');
     this.tweens.add({ targets: [a, b], scale: 1, duration: 300, ease: 'Back.Out' });
     this.tweens.add({ targets: [a, b], alpha: 0, delay: 1600, duration: 500, onComplete: () => { a.destroy(); b.destroy(); } });
     this.cameras.main.shake(300, 0.006);
-    bus.emit(EV.MIDNIGHT, { level: run.level });
+    bus.emit(EV.MIDNIGHT, { level: run.level, index: run.roomIndex });
   }
 
   /** 走进第 i 扇门 */

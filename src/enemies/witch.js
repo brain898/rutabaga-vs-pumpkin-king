@@ -2,6 +2,7 @@
 // 小南瓜：直线飞，最远 14 格，碰到玩家扣血，碰到障碍物消失（RoomScene 对 enemyShots 的默认处理）。
 import { CONFIG, cells } from '../config/index.js';
 import { Enemy } from '../entities/enemy.js';
+import { sfx } from '../core/sfx.js';
 import { steer, makeShot, outOfRoom, deathBurst } from './common.js';
 
 export class Witch extends Enemy {
@@ -46,6 +47,7 @@ export class Witch extends Enemy {
     this.view.squash(1.22, 0.8, 200);
     this.view.setBaseTint(0xb6ff7a);
     this.playPose([[2, 0.16], [3, 0.22]]);
+    sfx.witchCast(this.x);
     const s = makeShot(this, this.x + Math.cos(a) * this.radius, this.y + Math.sin(a) * this.radius, shot);
     const sp = cells(c.pspd), dmg = this.dmg(c.dmg), range = cells(c.range);
     s.body.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);

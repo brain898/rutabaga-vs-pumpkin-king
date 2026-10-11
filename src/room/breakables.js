@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { bus } from '../core/events.js';
+import { sfx } from '../core/sfx.js';
 import { groundShadow } from './scenery.js';
 
 const HIT_GUARD = 0.08; // 秒，同一件东西两次受击的最短间隔（防止一次挥砍/穿透弹道连扣好几下）
@@ -54,6 +55,7 @@ export class Breakable {
     if (this.hooks.onHit?.(this, opts)) return;
     this.hp -= 1;
     if (this.hp <= 0) return this.shatter(opts.angle);
+    sfx.woodHit(this.x);
     this.react(opts.angle);
   }
 
@@ -101,6 +103,7 @@ export class Breakable {
   shatter() {
     if (!this.hittable) return;
     this.hittable = false;
+    sfx.woodBreak(this.x);
     const s = this.scene, ctx = s.ctx;
     // 先摘掉碰撞块和列表里的自己，物理体立刻消失，主角和怪马上能走过去
     ctx.groups.breakables.remove(this.zone, true, true);

@@ -1,6 +1,8 @@
 // 调试开关（网址参数），给开发和子 agent 验收用，正式游玩不影响。
 //   ?level=2  直接从第 2 关开始；?boss=1 直接进 Boss 房（?boss=15 进去时南瓜王只剩 15% 血，见下面）
 //   ?god=1    主角不掉血
+//   ?secret=1 进隐藏房间（军械库）：武器栏扩成 5 格、全部武器到手；碰武器台换普通 / 强化版，
+//             走到卡牌祭坛按 E 自选卡牌（左键加、右键减、可清空）；左门去第 1 关，右门去 Boss 房
 //   ?debug=1  显示物理碰撞框
 // 浏览器控制台里可以用 window.__dev：
 //   __dev.killAll()            清掉当前房间所有怪（不掉落）
@@ -30,6 +32,9 @@ import { animKeys } from './assets.js';
 import { spawnEnemy } from './registry.js';
 import { makeNode } from './route.js';
 import { music } from './music.js';
+import { sfx } from './sfx.js';
+import { bossSfx } from '../boss/sfx.js';
+import { playWeaponSfx } from '../weapons/common.js';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
@@ -46,6 +51,8 @@ export const DEV = {
   /** 0 = 不进 Boss 房；1～100 = 直接进 Boss 房，南瓜王起始血量百分比 */
   boss: bossPct,
   god: q.get('god') === '1',
+  /** ?secret=1：从隐藏房间开局 */
+  secret: q.has('secret') && q.get('secret') !== '0',
   debug: q.get('debug') === '1',
 };
 
@@ -87,7 +94,9 @@ export function installDev(game) {
       if (!ctx) return;
       for (let i = 0; i < n; i++) {
         const pos = ctx.room.spawnPoint(ctx.player, cells(3));
-        ctx.enemies.push(spawnEnemy(scene, type, pos.x, pos.y));
+        const enemy = spawnEnemy(scene, type, pos.x, pos.y);
+        if (run.clockVisible) enemy.setClockStage?.(run.clock.stage);
+        ctx.enemies.push(enemy);
       }
       scene.cleared = false;
     },
@@ -105,8 +114,15 @@ export function installDev(game) {
       roomScene()?.scene.start('Room');
       return run.node;
     },
-    midnight() { run.clock.t = Math.max(run.clock.t, run.clock.limit - 1); return run.clock; },
+    midnight() { run.clock.t = Math.max(0, run.clock.limit - 1); run.clock.midnight = false; return run.clock; },
     perk(id) { run.applyCard({ perk: id, w: 0 }); return Object.keys(run.perks); },
+    /** 从任何画面跳进隐藏房间（武器栏扩成 5 格、全部武器到手）：__dev.secret() */
+    secret() {
+      run.unlockAllWeapons();
+      run.enterNode(makeNode(1, 0, 'secret'), 'bottom');
+      enterRoom();
+      return '进隐藏房间';
+    },
     /** 实时调走路脚步声的音量，边听边定：__dev.stepsMix(0.1)（下一步生效） */
     stepsMix(volume) {
       const s = CONFIG.audio.steps;
@@ -118,6 +134,30 @@ export function installDev(game) {
       const s = CONFIG.audio.slot;
       if (volume != null) s.volume = Math.max(0, +volume || 0);
       return `老虎机音效音量 = ${s.volume}（下一次抽奖生效，想要的值填进 src/config/audio.js）`;
+    },
+    /** 实时调某一组合成音效的音量：__dev.sfxMix('hit', 0.8)；不带参数列出所有组（立刻生效，想要的值填进 src/config/audio.js 的 sfx.groups） */
+    sfxMix(group, volume) {
+      const g = CONFIG.audio.sfx.groups;
+      if (group && volume != null) g[group] = Math.max(0, +volume || 0);
+      return Object.entries(g).map(([k, v]) => `${k}=${v}`).join('  ');
+    },
+    /**
+     * 把所有合成音效挨个放一遍（每个间隔 gap 秒），控制台打印正在放哪个。只放名字里含 filter 的：__dev.sfxTest('hit')。
+     * 要先点一下页面（浏览器不许没交互就出声）。
+     */
+    sfxTest(filter = '', gap = 0.9) {
+      const W = ['sword', 'axe', 'bow', 'staff', 'hammer'];
+      const list = [
+        ...W.map((w) => [`swing:${w}`, () => playWeaponSfx(w, 'melee')]), ['swing:axe-throw', () => playWeaponSfx('axe', 'throw')],
+        ...W.map((w) => [`hit:${w}`, () => sfx.hit({ weapon: w })]), ['hit:crit', () => sfx.hit({ weapon: 'sword', crit: true })], ['hit:perk', () => sfx.hit({ weapon: 'perk' })],
+        ...['skel', 'witch', 'vamp', 'zomb'].map((k) => [`kill:${k}`, () => sfx.kill({ type: k })]),
+        ...['roll', 'hurt', 'dead', 'spawn', 'witchCast', 'boneThrow', 'vampHiss', 'lunge', 'groan', 'collapse', 'rise',
+          'boom', 'tick', 'puff', 'taunt', 'stun', 'woodHit', 'woodBreak', 'deflect', 'heavy', 'door', 'bell', 'clock',
+          'pumpkin', 'heart', 'chime', 'weaponGet', 'swap', 'catch', 'clear', 'victory'].map((k) => [k, () => sfx[k]()]),
+        ...['chargeWindup', 'chargeGo', 'thud', 'bombThrow', 'bombTick', 'boom', 'stompWindup', 'roar'].map((k) => [`boss:${k}`, () => bossSfx[k](1)]),
+      ].filter(([n]) => n.includes(filter));
+      list.forEach(([n, fn], i) => setTimeout(() => { console.log('[sfx]', n); fn(); }, i * gap * 1000));
+      return `${list.length} 个音效，约 ${Math.ceil(list.length * gap)} 秒`;
     },
     /** 数值导入自检：__dev.tuner() 一眼看出 tuner-paste.js 到底有没有生效、哪些字段没生效 */
     tuner() {

@@ -6,14 +6,15 @@ import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
 import { music } from '../core/music.js';
-import { buildTitle, buildReward, buildGameOver, buildVictory } from '../ui/index.js';
+import { buildTitle, buildReward, buildDeck, buildGameOver, buildVictory } from '../ui/index.js';
 import { makeNode, totalRooms } from '../core/route.js';
 import { CONFIG } from '../config/index.js';
 
-/** 开新的一局。调试：?level=2 从第 2 关开始，?boss=1 直接进 Boss 房 */
+/** 开新的一局。调试：?level=2 从第 2 关开始，?boss=1 直接进 Boss 房，?secret=1 从隐藏房间开始 */
 export function startRun(scene) {
   run.reset();
-  if (DEV.boss) run.node = makeNode(CONFIG.levels.length, CONFIG.levels.at(-1).length - 1, 'boss');
+  if (DEV.secret) run.startAtSecret();
+  else if (DEV.boss) run.node = makeNode(CONFIG.levels.length, CONFIG.levels.at(-1).length - 1, 'boss');
   else if (DEV.level > 1) run.startAtLevel(DEV.level);
   run.god = DEV.god;
   bus.emit(EV.RUN_START, {});
@@ -31,7 +32,7 @@ export class BootScene extends Phaser.Scene {
   create() {
     registerAnims(this);
     music.preload();   // 先把 mp3 抓下来，第一次点击解锁音频后就解码
-    if (DEV.level || DEV.boss) startRun(this);
+    if (DEV.level || DEV.boss || DEV.secret) startRun(this);
     else this.scene.start('Title');
   }
 }
@@ -50,7 +51,8 @@ export class RewardScene extends Phaser.Scene {
   constructor() { super('Reward'); }
   create(data = {}) {
     setupCamera(this);
-    buildReward(this, { mode: data.mode || 'cards', onContinue: () => data.onDone?.() });
+    if (data.mode === 'deck') buildDeck(this, { onContinue: () => data.onDone?.() });
+    else buildReward(this, { mode: data.mode || 'cards', onContinue: () => data.onDone?.() });
   }
   update(time, delta) {
     // 房间暂停时音乐仍在循环，危险度随结算时间平滑回落。

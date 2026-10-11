@@ -9,6 +9,7 @@
 // 放多快：CONFIG.audio.steps.baseRate × 走路动画当前的播放倍率，走得快的时候脚步也更短更脆。
 import { CONFIG } from '../config/index.js';
 import { audioInfo } from './assets.js';
+import { sfxContext, sfxOut } from './audio.js';
 
 let actx = null, master = null;
 /** key → { buf, failed }，每种脚步的音频数据只解码一次 */
@@ -22,18 +23,11 @@ function ready() {
   const cfg = CONFIG.audio?.steps;
   const vol = cfg?.volume ?? 0;
   if (vol <= 0 || typeof window === 'undefined') return false;
-  if (!actx) {
-    const active = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
-    if (!active) return false;
-    try {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      master = actx.createGain();
-      master.connect(actx.destination);
-    } catch (e) { actx = null; return false; }
-  }
-  master.gain.value = vol;
-  if (actx.state === 'suspended') actx.resume().catch(() => {});
-  return actx.state !== 'closed';
+  // 和其他音效共用一个 AudioContext，接在 sfx 总线的 'steps' 口上（老版本单独直连扬声器，M 键关不掉）
+  actx = sfxContext();
+  if (!actx) return false;
+  master = sfxOut('steps', vol);
+  return !!master;
 }
 
 /** 取一个脚步素材，没有就顺手载入（载入失败当成没这个声音，不影响游戏） */

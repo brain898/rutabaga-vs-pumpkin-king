@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T12:57:40.537Z",
+  "generated": "2026-10-11T14:06:43.829Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -520,7 +520,7 @@
       "kind": "ground",
       "w": 1536,
       "h": 1024,
-      "source": "ground_level1_clean.png"
+      "source": "ground_level1-three-sided-gates-v4.png"
     },
     "ground_level2": {
       "url": "assets/ground_level2.jpg",
@@ -535,6 +535,12 @@
       "w": 1536,
       "h": 1024,
       "source": "ground_level3-three-sided-gates-v4.png"
+    },
+    "fx_ember": {
+      "url": "assets/fx_ember.png",
+      "kind": "item",
+      "w": 169,
+      "h": 192
     }
   },
   "anims": {

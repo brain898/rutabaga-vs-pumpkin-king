@@ -9,6 +9,7 @@ import { RoomScene } from './scenes/RoomScene.js';
 import { DEV, installDev } from './core/dev.js';
 import { installAudioUnlock } from './core/audio.js';
 import { installMusic } from './core/music.js';
+import { installSfxEvents } from './core/sfx-events.js';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -24,4 +25,5 @@ const game = new Phaser.Game({
 
 installAudioUnlock();   // 第一次点击 / 按键时建 AudioContext（浏览器不许没交互就出声）
 installMusic();
+installSfxEvents();  // 命中、击杀、受伤、拾取、清场等音效（监听事件总线）
 installDev(game);

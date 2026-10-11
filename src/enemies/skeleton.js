@@ -7,6 +7,7 @@
 // 骨头和障碍物：去程碰到障碍物 / 可破坏物就立刻折返；回程穿过障碍物（否则可能永远飞不回来）。骨头不受边界限制，去程飞出房间也折返。
 import { CONFIG, cells } from '../config/index.js';
 import { Enemy } from '../entities/enemy.js';
+import { sfx } from '../core/sfx.js';
 import { steer, makeShot, outOfRoom, deathBurst } from './common.js';
 
 export class Skeleton extends Enemy {
@@ -58,6 +59,7 @@ export class Skeleton extends Enemy {
 
   throwBone(a) {
     const c = this.cfg, shot = CONFIG.display.monsters.skel.shot, scene = this.scene;
+    sfx.boneThrow(this.x);
     const s = makeShot(this, this.x + Math.cos(a) * this.radius, this.y + Math.sin(a) * this.radius, shot);
     const sp = cells(c.boneSpd), dmg = this.dmg(c.dmg), range = cells(c.boneRange), me = this;
     const glow = scene.add.circle(s.x, s.y, 16, 0x7dff3a, 0.28).setStrokeStyle(2, 0xb6ff7a, 0.5);
@@ -111,6 +113,7 @@ export class Skeleton extends Enemy {
     this.removeBone();
     if (this.state === 'wind') this.endWind();
     this.state = 'pile';
+    sfx.collapse(this.x);
     this.t = c.pileTime;
     this.kbT = 0;
     this.stop();
@@ -143,6 +146,7 @@ export class Skeleton extends Enemy {
     this.view.setTexture(CONFIG.display.monsters.skel.texture);
     this.view.setBaseTint(this.tintWhenNormal ?? null);
     this.view.squash(0.85, 1.2, 240);
+    sfx.rise(this.x);
   }
 
   /** 骨头堆挨打：任何攻击打中一下就碎（onZeroHp 里 hp 已经 ≤ 0，会走到 die）。骨头堆不吃击退 */

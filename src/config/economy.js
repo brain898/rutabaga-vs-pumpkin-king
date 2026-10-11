@@ -42,7 +42,7 @@ export const CARDS = [
 export const PERKS = {
   jack: { label: "Jack's Revenge", desc: 'Kills burst like bombs', icon: 'boss_bomb_armed', w: 22, delay: 0.8, radius: 1.3, dmg: 30 },
   seed: { label: 'Seed Spitter', desc: 'Every 3rd hit: a seed', icon: 'proj_seed', w: 22, every: 3, dmg: 14, spd: 12, range: 7 },
-  ember: { label: 'Ember Roll', desc: 'Rolls leave fire', icon: 'proj_orb', w: 20, life: 1.4, radius: 0.55, dps: 24 },
+  ember: { label: 'Ember Roll', desc: 'Rolls leave fire', icon: 'fx_ember', w: 20, life: 1.4, radius: 0.55, dps: 10 },
   root: { label: 'Root Snare', desc: 'Hits may root foes', icon: 'weapon_staff', w: 20, chance: 15, dur: 1 },
   hearty: { label: 'Hearty Swede', desc: '+15 HP after fights', icon: 'pickup_heart', w: 18, heal: 15 },
   thick: { label: 'Thick Skin', desc: 'Getting hit hurts foes', icon: 'icon_hp', w: 18, radius: 1.4, dmg: 20 },

@@ -11,8 +11,8 @@ export function buildTitle(scene, { onStart }) {
   const hero = scene.add.image(480, 300, heroKey);
   hero.setScale(200 / (imageInfo(heroKey)?.h || hero.height));
   scene.tweens.add({ targets: hero, y: 290, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-  text(scene, 480, 80, 'RUTABAGA', 64, COLORS.gold);
-  text(scene, 480, 135, 'vs. the Pumpkin King', 28, COLORS.orange);
+  text(scene, 480, 62, 'THE REVENGE OF', 28, COLORS.orange);
+  text(scene, 480, 115, 'RUTABAGA', 64, COLORS.gold);
   text(scene, 480, 440,
     'Long before pumpkins, Halloween lanterns were carved from rutabagas.\nThen the Pumpkin King stole the holiday. Tonight, one rutabaga takes it back.',
     16, COLORS.text, { wrap: 760 });

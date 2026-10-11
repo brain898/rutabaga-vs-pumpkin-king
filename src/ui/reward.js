@@ -63,29 +63,7 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
 
   // ---------- 卡牌 ----------
   function makeCard(card, i) {
-    const key = isRare(card) ? 'card_rare' : 'card_common';
-    const rare = key === 'card_rare';
-    const bg = scene.add.image(0, 0, tex(scene, key));
-    bg.setScale(CARD_W / (imageInfo(key)?.w || bg.width));
-    const t = cardText(card);
-    // 位置按卡面模板实测：圆框中心、文字框里的两行（比例相对卡面左上角）
-    const L = CARD_LAYOUT[key] || CARD_LAYOUT.card_common;
-    const W = bg.displayWidth, H = bg.displayHeight, at = (fy) => (fy - 0.5) * H;
-    const icon = scene.add.image(0, at(L.iconY), tex(scene, t.icon));
-    const ii = imageInfo(t.icon) || { w: icon.width, h: icon.height };
-    icon.setScale((W * 0.4) / Math.max(ii.w, ii.h));
-    const title = text(scene, 0, at(L.titleY), t.title, t.perk ? 14 : 16, '#3a2412').setStroke('#f3e2c0', 3);
-    const line = text(scene, 0, at(L.lineY), t.line, t.perk ? 12 : 14, '#5a3416').setStroke('#f3e2c0', 3);
-    const kids = [bg, icon, title, line];
-    if (rare) {
-      // 高档卡：金边（卡面本身是金边模板）+ 闪光
-      for (let k = 0; k < 3; k++) {
-        const s = scene.add.star((Math.random() - 0.5) * W * 0.8, (Math.random() - 0.5) * H * 0.7, 4, 2, 7, 0xfff2b0);
-        s.setAlpha(0);
-        scene.tweens.add({ targets: s, alpha: { from: 0, to: 1 }, scale: { from: 0.3, to: 1.2 }, angle: 90, duration: 700, yoyo: true, repeat: -1, delay: k * 380 + Math.random() * 300 });
-        kids.push(s);
-      }
-    }
+    const { kids, W, H } = cardFace(scene, card, CARD_W);
     const num = text(scene, -W / 2 + 14, -H / 2 + 12, String(i + 1), 14, COLORS.dim).setAlpha(0.9);
     kids.push(num);
     const c = scene.add.container(XS[i], CARD_Y, kids).setSize(W, H).setInteractive({ useHandCursor: true });
@@ -375,6 +353,38 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
   const api = { get cards() { return cardObjs; }, get picked() { return picked; }, get pending() { return !!pending; }, get spinning() { return spinning; }, next, reroll, spin };
   scene.rewardUI = api; // 调试和冒烟测试用
   return api;
+}
+
+/**
+ * 一张卡的卡面（模板 + 图标 + 两行字，高档卡加闪光），中心在 (0, 0)，由调用方放进容器。
+ * @param {number} width 卡面显示宽度（像素）；minFont 缩小卡面时字号的下限
+ * @returns {{ kids: Phaser.GameObjects.GameObject[], W: number, H: number }}
+ */
+export function cardFace(scene, card, width, minFont = 0) {
+  const key = isRare(card) ? 'card_rare' : 'card_common';
+  const bg = scene.add.image(0, 0, tex(scene, key));
+  bg.setScale(width / (imageInfo(key)?.w || bg.width));
+  const t = cardText(card);
+  // 位置按卡面模板实测：圆框中心、文字框里的两行（比例相对卡面左上角）
+  const L = CARD_LAYOUT[key] || CARD_LAYOUT.card_common;
+  const W = bg.displayWidth, H = bg.displayHeight, at = (fy) => (fy - 0.5) * H;
+  const fs = (n) => Math.max(minFont, Math.round(n * width / CARD_W));
+  const icon = scene.add.image(0, at(L.iconY), tex(scene, t.icon));
+  const ii = imageInfo(t.icon) || { w: icon.width, h: icon.height };
+  icon.setScale((W * 0.4) / Math.max(ii.w, ii.h));
+  const title = text(scene, 0, at(L.titleY), t.title, fs(t.perk ? 14 : 16), '#3a2412').setStroke('#f3e2c0', 3);
+  const line = text(scene, 0, at(L.lineY), t.line, fs(t.perk ? 12 : 14), '#5a3416').setStroke('#f3e2c0', 3);
+  const kids = [bg, icon, title, line];
+  if (key === 'card_rare') {
+    // 高档卡：金边（卡面本身是金边模板）+ 闪光
+    for (let k = 0; k < 3; k++) {
+      const s = scene.add.star((Math.random() - 0.5) * W * 0.8, (Math.random() - 0.5) * H * 0.7, 4, 2, 7, 0xfff2b0);
+      s.setAlpha(0);
+      scene.tweens.add({ targets: s, alpha: { from: 0, to: 1 }, scale: { from: 0.3, to: 1.2 }, angle: 90, duration: 700, yoyo: true, repeat: -1, delay: k * 380 + Math.random() * 300 });
+      kids.push(s);
+    }
+  }
+  return { kids, W, H };
 }
 
 /** 带南瓜价格的按钮：左边文字，右边南瓜图标 + 价格 */

@@ -3,7 +3,7 @@
 //   左上：血条 + 「80/100」；右上：房间编号、南瓜数；上方正中：Boss 血条（只在 Boss 房，盖在出口门上）。
 //   左下：两个武器格（美术文档第四节），压在下边栅栏上，只盖住可活动范围左下角约 0.3 格。
 // 动效：血条低于 30% 闪烁、受伤抖一下；南瓜图标弹一下；当前武器格放大高亮、强化版金边；斧头扔出去格子变灰；Boss 狂暴变色。
-import { CONFIG } from '../config/index.js';
+import { CONFIG, GAME_W } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { EV, listen } from '../core/events.js';
 import { tex, imageInfo } from '../core/assets.js';
@@ -51,9 +51,9 @@ export function createHud(scene) {
   add(text(scene, 790, 33, `${info.level}-${info.room}`, 16, COLORS.dim));
 
   // ---------- 午夜时钟（改版 v3）：表盘 + 「10:42 PM」，最后 warn 秒变红闪；Boss 房不显示 ----------
-  const clock = CONFIG.midnight.enabled && !info.boss ? makeClock(scene, 655, 32, D) : null;
+  const clock = run.clockVisible ? makeClock(scene, GAME_W / 2, 36, D) : null;
 
-  // ---------- 已拿的行为卡：血条右边一排小图标 ----------
+  // ---------- 已拿的行为卡：血条下方，避开居中时钟及其弹跳范围 ----------
   const perkIcons = [];
   function drawPerks() {
     perkIcons.splice(0).forEach((o) => o.destroy());
@@ -61,8 +61,8 @@ export function createHud(scene) {
       const p = CONFIG.perks[id];
       if (!p) return;
       const k = tex(scene, p.icon, 'pickup_pumpkin');
-      const bg = add(scene.add.circle(334 + i * 26, 32, 11, 0x1d140f, 0.85).setStrokeStyle(2, 0xffd36b));
-      const ic = add(scene.add.image(334 + i * 26, 32, k)).setDepth(D + 1);
+      const bg = add(scene.add.circle(34 + i * 26, 82, 11, 0x1d140f, 0.85).setStrokeStyle(2, 0xffd36b));
+      const ic = add(scene.add.image(34 + i * 26, 82, k)).setDepth(D + 1);
       const ii = imageInfo(k) || { w: ic.width, h: ic.height };
       ic.setScale(16 / Math.max(ii.w, ii.h));
       perkIcons.push(bg, ic);
@@ -182,29 +182,36 @@ export function createHud(scene) {
   drawHp();
   drawWeapons();
   drawPumpkins(false);
-  return { redraw() { hpShown = run.hp / run.maxHp(); drawHp(); drawWeapons(); drawPumpkins(false); } };
+  return { clock, redraw() { hpShown = run.hp / run.maxHp(); drawHp(); drawWeapons(); drawPumpkins(false); } };
 }
 
-/** 午夜时钟：小表盘（指针从 9 点走到 12 点）+ 文字时间 */
+/** 午夜时钟：居中表盘（指针从 9 点走到 12 点）+ 下方文字时间 */
 function makeClock(scene, x, y, D) {
-  const g = scene.add.graphics().setDepth(D);
-  const label = text(scene, x + 26, y, '', 15, COLORS.text, { ox: 0 }).setDepth(D);
+  const g = scene.add.graphics();
+  const dial = scene.add.container(x, y, [g]).setDepth(D);
+  const label = text(scene, x, y + 43, '', 16, COLORS.text).setDepth(D);
+  listen(scene, EV.CLOCK_HOUR, () => {
+    scene.tweens.killTweensOf(dial);
+    dial.setScale(1);
+    scene.tweens.add({ targets: dial, scale: 1.3, duration: 180, ease: 'Back.Out', yoyo: true, hold: 60 });
+  });
   const cfg = CONFIG.midnight;
   return {
+    dial, label,
     draw() {
       const h = run.clockHour, left = run.clock.limit - run.clock.t, mid = run.clock.midnight;
       const warn = !mid && left <= cfg.warn;
       const blink = warn ? 0.5 + 0.5 * Math.sin(scene.time.now / 80) : 1;
       g.clear();
-      g.fillStyle(mid ? 0x4a1030 : 0x1d140f, 0.9).fillCircle(x, y, 17);
-      g.lineStyle(3, mid ? 0xff6a5e : warn ? 0xff6a5e : 0xffd36b, mid ? 1 : warn ? blink : 1).strokeCircle(x, y, 17);
+      g.fillStyle(mid ? 0x4a1030 : 0x1d140f, 0.9).fillCircle(0, 0, 26);
+      g.lineStyle(3, mid ? 0xff6a5e : warn ? 0xff6a5e : 0xffd36b, mid ? 1 : warn ? blink : 1).strokeCircle(0, 0, 26);
       // 刻度：12、3、6、9
-      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; g.fillStyle(0xbfae98, 1).fillCircle(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 1.6); }
+      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; g.fillStyle(0xbfae98, 1).fillCircle(Math.cos(a) * 21, Math.sin(a) * 21, 2); }
       // 分针转得快、时针慢（时针 9 点 → 12 点）
       const ha = ((h % 12) / 12) * Math.PI * 2 - Math.PI / 2, ma = ((h % 1) * Math.PI * 2) - Math.PI / 2;
-      g.lineStyle(3, 0xf3e9dc, 1).lineBetween(x, y, x + Math.cos(ha) * 8, y + Math.sin(ha) * 8);
-      g.lineStyle(2, 0xff9a2e, 1).lineBetween(x, y, x + Math.cos(ma) * 13, y + Math.sin(ma) * 13);
-      if (mid) { label.setText('MIDNIGHT').setColor('#ff6a5e'); return; }
+      g.lineStyle(3, 0xf3e9dc, 1).lineBetween(0, 0, Math.cos(ha) * 13, Math.sin(ha) * 13);
+      g.lineStyle(2, 0xff9a2e, 1).lineBetween(0, 0, Math.cos(ma) * 21, Math.sin(ma) * 21);
+      if (mid) { label.setText('MIDNIGHT').setColor('#ff6a5e').setAlpha(1); return; }
       const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
       label.setText(`${hh > 12 ? hh - 12 : hh}:${String(mm).padStart(2, '0')} PM`).setColor(warn ? '#ff9aa4' : COLORS.text).setAlpha(warn ? 0.6 + 0.4 * blink : 1);
     },

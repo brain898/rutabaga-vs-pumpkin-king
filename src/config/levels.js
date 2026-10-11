@@ -3,14 +3,13 @@
 // 每扇门上标着下一间是什么（战斗 / 精英 / 宝箱 / 老虎机），玩家选一扇走进去，不回头。
 // 怪物组合：spawns = { 类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、king 南瓜王。
 // hpMul / atkMul：这一关怪物的血量、攻击倍率（替代 v2 的「每关 +15%」，第一关降血让开局不那么硬）【建议】。
-// midnight：这一关的午夜时钟（秒，只在战斗房里走），到点后没清的怪全部狂暴，见 MIDNIGHT。
+// 午夜时钟每间战斗房重置，时长和分档增益见 MIDNIGHT。
 export const LEVELS = [
   {
     name: 'The Rutabaga Field',
     ground: 'ground_level1',
     length: 4,
     hpMul: 0.7, atkMul: 1,
-    midnight: 150,
     first: { type: 'combat', spawns: { vamp: 2 }, layout: 'tutorial' },
     last: { type: 'guard', spawns: { zomb: 1, vamp: 2, witch: 1 } },
     combat: [{ vamp: 2, zomb: 1 }, { vamp: 1, zomb: 1, skel: 1 }, { zomb: 1, vamp: 1, witch: 1 }],
@@ -23,7 +22,6 @@ export const LEVELS = [
     ground: 'ground_level2',
     length: 4,
     hpMul: 1, atkMul: 1.1,
-    midnight: 140,
     first: { type: 'combat', spawns: { vamp: 3, zomb: 1 } },
     last: { type: 'guard', spawns: { vamp: 2, zomb: 2, skel: 1, witch: 1 } },
     combat: [{ vamp: 3, zomb: 1 }, { vamp: 2, skel: 1, witch: 1 }, { zomb: 2, skel: 1, vamp: 1 }],
@@ -34,7 +32,6 @@ export const LEVELS = [
     ground: 'ground_level3',
     length: 4,
     hpMul: 1.2, atkMul: 1.2,
-    midnight: 150,
     first: { type: 'combat', spawns: { zomb: 2, vamp: 2 } },
     last: { type: 'boss', spawns: { king: 1, skel: 2 } },
     combat: [{ skel: 2, vamp: 2, witch: 1 }, { zomb: 2, vamp: 2, skel: 1 }, { zomb: 1, skel: 1, witch: 2 }],
@@ -62,14 +59,20 @@ export const ROUTE = {
 };
 
 /**
- * 午夜时钟（官方主题灵感「Turn into a Pumpkin」）：每关从 21:00 走到 24:00，用时 = 这一关的 midnight 秒。
+ * 午夜时钟（官方主题灵感「Turn into a Pumpkin」）：每间战斗房从 21:00 走到 24:00。
  * 只在战斗房（combat / elite / guard）里走；宝箱房、老虎机房、Boss 房、结算时停。
- * 到午夜：当前房间和这一关之后的房间里，怪全部狂暴（移速 ×spd、伤害 ×dmg、泛红）；下一关重新从 21:00 开始。
+ * 整点逐档加压，只作用于当前房间；下一间房重新计时。南瓜王不吃时钟增益。
  * warn：剩多少秒开始滴答提醒。
  */
 export const MIDNIGHT = {
   enabled: true,
   startHour: 21,
-  enrage: { spd: 1.3, dmg: 1.25 },
-  warn: 20,
+  roomSeconds: 30, // 每间战斗房秒数【建议】
+  stages: [ // 整点移速、伤害和泛红【建议】
+    { hour: 22, spd: 1.1, dmg: 1.08, tint: 0xffe5df },
+    { hour: 23, spd: 1.2, dmg: 1.16, tint: 0xffc4b8 },
+    { hour: 24, spd: 1.3, dmg: 1.25, tint: 0xff9a8a },
+  ],
+  warn: 5,
+  bonus: { perSeconds: 10, max: 2 }, // 剩余秒数向下取整换南瓜，最多够抽一次老虎机【建议】
 };

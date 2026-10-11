@@ -1,7 +1,7 @@
 // 武器共用小工具：弹道生成、挥砍弧光、合成音效（挂在 PLAYER_ATTACK 上）。
 import { bus, EV } from '../core/events.js';
 import { imageInfo, tex } from '../core/assets.js';
-import { audioState } from '../core/sfx.js';
+import { play, tone, noise, rnd } from '../core/sfx-kit.js';
 import { playFx } from '../core/fx-anim.js';
 
 /**
@@ -113,57 +113,58 @@ export function slashFx(ctx, aim, reach, arcDeg, enh, fxKey) {
   scene.tweens.add({ targets: arc, alpha: 0, delay: 60, duration: 140, onComplete: () => arc.destroy() });
 }
 
-// ---------- 合成音效（WebAudio），每把武器一个 ----------
-let actx = null;
-function audio() {
-  try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === 'suspended') actx.resume();
-    return actx;
-  } catch (e) { return null; }
-}
-function noise(t, dur, type, f0, f1, vol, q = 1) {
-  const a = audio(); if (!a) return;
-  const n = Math.max(1, Math.floor(a.sampleRate * dur));
-  const buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-  const src = a.createBufferSource(); src.buffer = buf;
-  const f = a.createBiquadFilter(); f.type = type; f.Q.value = q;
-  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-  const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f); f.connect(g); g.connect(a.destination); src.start(t);
-}
-function tone(t, dur, type, f0, f1, vol) {
-  const a = audio(); if (!a) return;
-  const o = a.createOscillator(); o.type = type;
-  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
-}
+// ---------- 合成音效（WebAudio，工具在 core/sfx-kit.js），每把武器一个 ----------
+// 这里只管「出招」那一下（挥空也会响）；打中的声音在 core/sfx.js 的 hit，由 ENEMY_HURT 事件触发。
+// 老版本挥剑只有 0.14 的滤波噪声，比背景音乐轻 20dB 以上基本听不见；现在每把都是「起音稍慢的风声」+ 自己的特色，
+// 而且比命中声轻一档：挥空和打中一听就分得开。
 const SFX = {
-  sword: (t) => noise(t, 0.11, 'bandpass', 500, 2200, 0.14, 1.2),
-  axe: (t, k) => (k === 'throw' ? noise(t, 0.2, 'bandpass', 700, 1500, 0.16, 1.5) : noise(t, 0.13, 'bandpass', 400, 1800, 0.18, 1.0)),
-  bow: (t) => { tone(t, 0.09, 'triangle', 420, 140, 0.18); noise(t, 0.07, 'highpass', 3000, 1500, 0.07); },
-  // 法杖：要尖锐、有攻击性。老写法是两个正弦/三角上滑音（500→900、760→1200），既没有谐波也没有起音瞬态，
-  // 谱重心只有 816Hz（别的武器都在 2.2k 以上）、2kHz 以上只占 7%，听起来软绵绵的，跟"攻击"不搭。
-  // 现在四层：极短的高频噪声当裂响（尖）+ 锯齿波快速下滑 1600→170（谐波多，往下扫就是凶）
-  // + 一层失谐方波制造拍频（刺）+ 带通噪声的余韵。谱重心 2968Hz、2kHz 以上 55%、峰值因数 21，电平和弓箭齐平。
-  staff: (t) => {
-    noise(t, 0.03, 'highpass', 4200, 7000, 0.12, 1.4);        // 裂响
-    tone(t, 0.15, 'sawtooth', 1600, 170, 0.1);                // 主体：往下扫的锯齿波
-    tone(t, 0.12, 'square', 2350, 260, 0.04);                 // 上方失谐方波，拍频更刺
-    noise(t + 0.02, 0.16, 'bandpass', 3000, 800, 0.08, 2.6);  // 余韵：往下扫的"滋滋"
+  // 剑：一道快的「唰」（带通从中频扫到高频）+ 一层很轻的气声
+  sword: (t) => {
+    const k = rnd(0.07);
+    noise(t, 0.17, 'bandpass', 700 * k, 3000 * k, 1, { q: 1.6, attack: 0.035 });
+    noise(t, 0.1, 'highpass', 6000, 4500, 0.2, { attack: 0.02 });
   },
-  hammer: (t) => { tone(t, 0.22, 'sine', 120, 38, 0.6); noise(t, 0.14, 'lowpass', 1500, 150, 0.4, 0.8); },
+  // 斧：近战是更低更重的「呼」；扔出去是一边转一边飞的「呼呼呼」（振幅调制）
+  axe: (t, k) => {
+    const r = rnd(0.06);
+    if (k === 'throw') {
+      noise(t, 0.42, 'bandpass', 1300 * r, 700, 1, { q: 1.2, attack: 0.03, am: [15, 0.85] });
+      noise(t, 0.05, 'bandpass', 2000, 1600, 0.5, { q: 4 });
+    } else {
+      noise(t, 0.22, 'bandpass', 380 * r, 1600 * r, 0.85, { q: 1.3, attack: 0.05 });
+      tone(t, 0.14, 'sine', 150, 85, 0.2, { attack: 0.03 });
+    }
+  },
+  // 弓：弓弦的「嘣」（锯齿波过一个快速关上的低通）+ 箭出去的「咻」
+  bow: (t) => {
+    const r = rnd(0.05);
+    tone(t, 0.2, 'sawtooth', 196 * r, 180 * r, 0.5, { lp: [3200, 280], lpQ: 5, attack: 0.002 });
+    noise(t, 0.05, 'highpass', 3500, 2200, 0.35);
+    noise(t + 0.02, 0.14, 'bandpass', 2600, 1300, 0.3, { q: 2.5, attack: 0.02 });
+  },
+  // 法杖：要尖锐、有攻击性。四层：极短的高频噪声当裂响（尖）+ 锯齿波快速下滑 1600→170（谐波多，往下扫就是凶）
+  // + 一层失谐方波制造拍频（刺）+ 带通噪声的余韵。老版本这把是唯一听得清的，所以只整体抬响、形状不动
+  staff: (t) => {
+    noise(t, 0.03, 'highpass', 4200, 7000, 0.5, { q: 1.4 });     // 裂响
+    tone(t, 0.15, 'sawtooth', 1600, 170, 0.42);                    // 主体：往下扫的锯齿波
+    tone(t, 0.12, 'square', 2350, 260, 0.17);                     // 上方失谐方波，拍频更刺
+    noise(t + 0.02, 0.16, 'bandpass', 3000, 800, 0.34, { q: 2.6 }); // 余韵：往下扫的"滋滋"
+  },
+  // 锤：砸到地上那一下。重低音 + 失真的土块炸开 + 碎土落下（锤子没有单独的命中材质也够重）
+  hammer: (t) => {
+    tone(t, 0.35, 'sine', 105, 34, 1, { drive: 1.5 });
+    noise(t, 0.32, 'lowpass', 2200, 120, 0.85, { q: 0.7, drive: 2.5 });
+    noise(t, 0.035, 'highpass', 2500, 1800, 0.45);
+    for (let i = 0; i < 5; i++) noise(t + 0.06 + Math.random() * 0.2, 0.04, 'bandpass', 700 + Math.random() * 900, 500, 0.2, { q: 4 });
+  },
 };
+/** 放某把武器的出招音效（__dev.sfxTest 试听也用它） */
+export const playWeaponSfx = (weapon, kind) => play('weapon', (t) => (SFX[weapon] || SFX.sword)(t, kind));
+
 let sfxOn = false;
 /** 全局只装一次：每次 PLAYER_ATTACK 出一声（大锤在砸地那一刻才发事件，前摇不出声） */
 export function installSfx() {
   if (sfxOn) return;
   sfxOn = true;
-  bus.on(EV.PLAYER_ATTACK, (e) => {
-    if (audioState.muted) return;
-    const a = audio(); if (!a) return;
-    try { (SFX[e.weapon] || SFX.sword)(a.currentTime, e.kind); } catch (err) { /* 音效失败不影响游戏 */ }
-  });
+  bus.on(EV.PLAYER_ATTACK, (e) => playWeaponSfx(e.weapon, e.kind));
 }

@@ -13,6 +13,17 @@ export function setupObstacleFx(scene, pickups) {
   const bombs = [];
   const clouds = [];
   ctx.decoy = null;
+  scene.events.once('shutdown', clearDecoy);
+
+  /** 结束嘲讽时同时清理提示，避免丢失引用后留下感叹号和范围圈 */
+  function clearDecoy() {
+    const d = ctx.decoy;
+    if (!d) return;
+    scene.tweens.killTweensOf(d.mark);
+    d.ring.destroy();
+    d.mark.destroy();
+    ctx.decoy = null;
+  }
 
   /** 挨打时调用。返回 true = 这一下被吃掉了（不扣耐久，例如炸药南瓜只是被点燃） */
   function onHit(br) {
@@ -33,7 +44,7 @@ export function setupObstacleFx(scene, pickups) {
     }
     if (kind === 'hay') { cloud(br.x, br.y); return false; }
     if (kind === 'bomb') return true;
-    if (kind === 'decoy' && ctx.decoy?.br === br) ctx.decoy = null;
+    if (kind === 'decoy' && ctx.decoy?.br === br) clearDecoy();
     return false;
   }
 
@@ -96,6 +107,7 @@ export function setupObstacleFx(scene, pickups) {
     const D = F.decoy;
     const now = scene.time.now / 1000;
     if (ctx.decoy?.br === br) { ctx.decoy.until = now + D.dur; return; }
+    clearDecoy();
     const ring = scene.add.graphics().setDepth(DEPTH.obstacleLow + 1);
     const mark = scene.add.text(br.x, br.y - cells(1.5), '!', {
       fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '28px', fontStyle: 'bold', color: '#ff6a5e', stroke: '#1a1020', strokeThickness: 5,
@@ -151,7 +163,7 @@ export function setupObstacleFx(scene, pickups) {
       // 稻草人嘲讽：画一圈红色范围，时间到了收掉
       const d = ctx.decoy;
       if (d) {
-        if (!d.active) { d.ring.destroy(); d.mark.destroy(); ctx.decoy = null; }
+        if (!d.active) clearDecoy();
         else {
           const a = 0.25 + 0.15 * Math.sin(scene.time.now / 120);
           d.ring.clear().lineStyle(3, 0xff6a5e, a).strokeEllipse(d.x, d.y, d.reach * 2, d.reach * 1.2);

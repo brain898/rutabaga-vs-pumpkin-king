@@ -2,6 +2,7 @@
 // 每扇门通向一种房间（战斗 / 精英 / 宝箱 / 老虎机）。玩家选一扇走进去，不回头。
 // 房间节点 node：{ level, depth, type, spawns, layout, levelName, ground, boss, fight, elite, entry }
 //   type：combat 战斗 / elite 精英 / guard 守门（每关最后一间）/ boss / treasure 宝箱 / slots 老虎机
+//         secret 隐藏房间（只有网址 ?secret=1 进得去：全部武器、自选卡牌，门通向第 1 关和 Boss 房）
 //   fight：要不要打怪（清完才开门、给卡牌）；entry：从哪一边进来（bottom / left / right，进房间时填）
 import { CONFIG } from '../config/index.js';
 
@@ -15,6 +16,7 @@ export const DOOR_INFO = {
   slots: { label: 'LUCKY SLOTS', icon: 'slot_machine', color: '#ff9a2e' },
   guard: { label: 'GUARDIAN', icon: 'enemy_witch', color: '#ff6a5e' },
   boss: { label: 'THE PUMPKIN KING', icon: 'boss_phase1', color: '#ff6a5e' },
+  secret: { label: 'SECRET ARMORY', icon: 'card_rare', color: '#ffd36b' },
   descend: { label: 'NEXT FIELD', icon: 'pickup_pumpkin', color: '#9be29b' },
 };
 
@@ -54,6 +56,10 @@ export function totalRooms() { return CONFIG.levels.reduce((s, lv) => s + lv.len
  * @param {number} maxDoors 这间房最多能开几扇门（入口那一面不开门）
  */
 export function nextOptions(node, used, maxDoors = 3) {
+  if (node.type === 'secret') {
+    const last = CONFIG.levels.length;
+    return [{ ...firstNode(1), descend: true }, makeNode(last, levelCfg(last).length - 1, 'boss')];
+  }
   const lv = levelCfg(node.level), next = node.depth + 1;
   if (next >= lv.length) {
     if (node.level >= CONFIG.levels.length) return [];

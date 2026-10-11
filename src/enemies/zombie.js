@@ -44,6 +44,7 @@ export class Zombie extends Enemy {
       if (this.t <= 0) {
         this.clearWarn();
         this.state = 'dash';
+        sfx.lunge(this.x);
         this.t = c.dashDur;
         this.solidToPlayer = false; // 冲刺时穿过玩家，不被推开
         this.view.squash(1.3, 0.78, 160); // 冲出去时拉长一下
@@ -68,6 +69,7 @@ export class Zombie extends Enemy {
   startTele() {
     const c = this.cfg;
     this.state = 'tele';
+    sfx.groan(this.x);
     this.t = c.tele;
     this.dir = this.angleToPlayer();
     this.hitDone = false;

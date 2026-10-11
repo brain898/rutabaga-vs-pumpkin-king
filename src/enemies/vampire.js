@@ -2,6 +2,7 @@
 // 撕咬 0.25 秒前摇，结束时还在范围内（+容差）才咬中；前摇期间一圈红色预警；咬中时玩家身上出现牙齿啃咬的效果。
 import { CONFIG, cells } from '../config/index.js';
 import { Enemy } from '../entities/enemy.js';
+import { sfx } from '../core/sfx.js';
 import { DEPTH } from '../core/actor-view.js';
 import { steer, deathBurst } from './common.js';
 
@@ -35,6 +36,7 @@ export class Vampire extends Enemy {
       else { this.stop(); this.faceX = Math.cos(this.angleToPlayer()); }
       if (dist <= reach && this.cd <= 0) {
         this.state = 'bite';
+        sfx.vampHiss(this.x);
         this.t = c.biteTime;
         this.stop();
         this.faceX = Math.cos(this.angleToPlayer());

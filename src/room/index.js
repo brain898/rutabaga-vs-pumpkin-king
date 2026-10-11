@@ -78,7 +78,7 @@ export function buildRoom(scene, info) {
   // ---------- 障碍物 ----------
   // 打不碎的：画面是一张图，碰撞是脚下一块看不见的矩形。打得碎的：Breakable（hits 下碎，kind 决定碎了干什么）
   const obstacles = [];
-  const layout = info.boss ? CONFIG.bossLayout : pickTemplate(info).obstacles;
+  const layout = info.boss ? CONFIG.bossLayout : info.type === 'secret' ? [] : pickTemplate(info).obstacles;
   for (const o of layout) {
     const def = CONFIG.obstacles[o.key];
     const x = cells(o.x), y = cells(o.y);
@@ -223,13 +223,15 @@ export function buildRoom(scene, info) {
   }
 
   // ---------- 宝箱房、老虎机房 ----------
-  const special = info.type === 'treasure' ? setupTreasure(scene, bounds) : info.type === 'slots' ? setupSlots(scene, ctx) : null;
+  const special = info.type === 'treasure' ? setupTreasure(scene, bounds)
+    : info.type === 'slots' ? setupSlots(scene, ctx)
+    : info.type === 'secret' ? setupArmory(scene, ctx, bounds) : null;
 
   // ---------- 教学提示（每局第一间） ----------
   if (info.layout === 'tutorial' && info.level === 1) floorHints(scene);
 
   // ---------- 进入新一关时的关卡名 ----------
-  if (info.depth === 0 && info.levelName) showLevelBanner(scene, info);
+  if (info.depth === 0 && info.levelName && info.type !== 'secret') showLevelBanner(scene, info);
 
   const entryPos = R.entries[entry] || R.entries.bottom;
 
@@ -454,6 +456,94 @@ function setupSlots(scene, ctx) {
   };
 }
 
+/**
+ * 隐藏房间（?secret=1）：上排 5 个台子放普通版武器，下排放强化版，碰一下就换进这把武器的那一栏并切过去，
+ * 台子不消失，可以反复换；中下方一个卡牌祭坛，走过去按 E 打开全部卡牌（RoomScene.openDeck）。
+ */
+function setupArmory(scene, ctx, bounds) {
+  const ids = CONFIG.weaponIds;
+  const font = 'Trebuchet MS, Verdana, sans-serif';
+  const label = (x, y, str, size, color) => scene.add.text(x, y, str, {
+    fontFamily: font, fontSize: size + 'px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center',
+  }).setDepth(DEPTH.hud - 40);
+
+  label(GAME_W / 2, bounds.top + cells(0.5), 'SECRET ARMORY', 22, '#ffd36b').setOrigin(0.5);
+  label(GAME_W / 2, GAME_H - 14, 'Touch a stand to equip  ·  1-5 / Q / wheel to switch', 12, '#bfae98').setOrigin(0.5);
+
+  // 两排台子：x 间隔 2 格，上排普通版、下排强化版。左右门在 y≈5.3，台子都在门洞上方，不挡去门的路
+  const xs = ids.map((_, i) => 7.5 + (i - (ids.length - 1) / 2) * 2);
+  const rows = [{ enh: false, y: 3.3 }, { enh: true, y: 4.95 }];
+  const stands = [];
+  for (const row of rows) {
+    ids.forEach((id, i) => {
+      const x = cells(xs[i]), y = cells(row.y);
+      const base = scene.add.image(x, y, tex(scene, 'obs_stump')).setOrigin(0.5, 0.95);
+      base.setScale(cells(0.95) / (imageInfo('obs_stump')?.w || base.width)).setDepth(y);
+      const glow = softGlow(scene, x, y - cells(0.9), cells(1.4), row.enh ? 0xffd36b : 0xffb060, 0.35).setDepth(y + 1);
+      const key = tex(scene, row.enh ? `weapon_${id}_plus` : `weapon_${id}`, `weapon_${id}`);
+      const item = scene.add.image(x, y - cells(0.95), key).setRotation(-Math.PI / 4).setDepth(y + 2);
+      const ii = imageInfo(key) || { w: item.width, h: item.height };
+      item.setScale(cells(0.85) / Math.max(ii.w, ii.h));
+      const name = label(x, y + 6, `${CONFIG.weapons[id].name}${row.enh ? '+' : ''}`, 12, row.enh ? '#ffd36b' : '#f3e9dc').setOrigin(0.5, 0);
+      scene.tweens.add({ targets: item, y: item.y - 6, duration: 800 + i * 60, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      stands.push({ x, y, id, enh: row.enh, glow, item, name, inside: false });
+    });
+  }
+
+  // 卡牌祭坛：树桩上立一张高档卡，圆框里放一个图标
+  const ax = cells(7.5), ay = cells(7.3);
+  const altar = scene.add.image(ax, ay, tex(scene, 'obs_stump')).setOrigin(0.5, 0.95);
+  altar.setScale(cells(1.2) / (imageInfo('obs_stump')?.w || altar.width)).setDepth(ay);
+  const aglow = softGlow(scene, ax, ay - cells(1.1), cells(2.2), 0xffd36b, 0.45).setDepth(ay + 1);
+  const card = scene.add.image(ax, ay - cells(1.15), tex(scene, 'card_rare')).setDepth(ay + 2);
+  card.setScale(cells(1.0) / (imageInfo('card_rare')?.h || card.height));
+  const icon = scene.add.image(ax, card.y + (0.396 - 0.5) * card.displayHeight, tex(scene, 'icon_aspd')).setDepth(ay + 3);
+  icon.setScale(card.displayWidth * 0.4 / Math.max(imageInfo('icon_aspd')?.w || icon.width, imageInfo('icon_aspd')?.h || icon.height));
+  scene.tweens.add({ targets: [card, icon], y: '-=7', duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  scene.tweens.add({ targets: aglow, alpha: 0.2, duration: 900, yoyo: true, repeat: -1 });
+  const hint = label(ax, ay + 6, 'E: choose cards', 14, '#ffd36b').setOrigin(0.5, 0).setAlpha(0.6);
+  let pressed = false;
+  scene.input.keyboard.addKey('E').on('down', () => { pressed = true; });
+
+  /** 拿一把：已有这种武器就原地换成这个版本，没有就放进空栏，再没有就换掉手上那把 */
+  function take(st) {
+    const p = ctx.player;
+    let slot = run.weapons.findIndex((w) => w && w.id === st.id);
+    if (slot >= 0 && run.weapons[slot].enh === st.enh) {
+      run.setActiveSlot(slot);
+    } else {
+      if (slot < 0) slot = run.weapons.indexOf(null);
+      if (slot < 0) slot = run.activeSlot;
+      run.replaceWeapon(slot, st.id, st.enh);
+      run.setActiveSlot(slot);
+    }
+    floatText(scene, p.x, p.y - 60, `${CONFIG.weapons[st.id].name}${st.enh ? ' (enhanced)' : ''}`, st.enh ? '#ffd36b' : '#f3e9dc');
+    p.view.squash(1.15, 0.9);
+  }
+
+  return {
+    stands,
+    altar: { x: ax, y: ay },
+    update() {
+      const p = ctx.player;
+      if (!p || p.dead) { pressed = false; return; }
+      for (const st of stands) {
+        const near = Math.hypot(p.x - st.x, p.y - (st.y - 8)) < cells(0.6);
+        if (near && !st.inside) take(st);
+        st.inside = near;
+        const w = run.activeWeapon;
+        const on = !!w && w.id === st.id && w.enh === st.enh;
+        st.name.setAlpha(on ? 1 : 0.7);
+        st.glow.setScale(on ? 1.25 : 1);
+      }
+      const nearAltar = Math.hypot(p.x - ax, p.y - ay) < cells(1.5);
+      hint.setAlpha(nearAltar ? 1 : 0.55);
+      if (nearAltar && pressed) scene.openDeck?.();
+      pressed = false;
+    },
+  };
+}
+
 /** 第一间房地上的操作提示 */
 function floorHints(scene) {
   const mk = (x, y, str, size, color) => scene.add.text(x, y, str, {
@@ -462,7 +552,7 @@ function floorHints(scene) {
   }).setOrigin(0.5).setDepth(DEPTH.ground + 3).setAlpha(0.8);
   mk(GAME_W / 2, cells(5.75), 'Smack a pumpkin bomb when monsters are near it', 13, '#ff9a2e');
   mk(GAME_W / 2, cells(6.5), 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
-  mk(GAME_W / 2, cells(7.1), 'Clear the room, then pick a door. Beat the clock to midnight!', 13, '#bfae98');
+  mk(GAME_W / 2, cells(7.1), '30 seconds per fight. Foes grow stronger each hour. Clear early for pumpkins!', 13, '#bfae98');
 }
 
 export { softGlow };

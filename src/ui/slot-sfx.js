@@ -2,8 +2,9 @@
 // 手感按「木制机械」来配这套美术：拉杆是棘轮咔哒＋落底的闷响，卷轴转动是密集的咔哒（转得越久越稀），
 // 停下是一记木箱闷响（三个卷轴音高逐个抬高）；中奖是钢片琴式的上行三音，三个一样的再长一截，
 // 没中是下行的泄气声，正好配画面上冒的那股烟。
-// 只在玩家已经和页面交互过之后才建 AudioContext，避开浏览器自动播放限制。音量在 CONFIG.audio.slot.volume，0 = 关掉。
+// 只在玩家已经和页面交互过之后才出声，避开浏览器自动播放限制。音量在 CONFIG.audio.slot.volume，0 = 关掉。
 import { CONFIG } from '../config/index.js';
+import { sfxContext, sfxOut, noiseBuffer } from '../core/audio.js';
 
 let actx = null, master = null, noiseBuf = null;
 /** 卷轴咔哒之间至少隔这么久（秒）：三个卷轴叠起来不至于糊成一阵蜂鸣 */
@@ -16,21 +17,12 @@ const NOTE = { D5: 587.33, FS5: 739.99, A5: 880.0, D6: 1174.66 };
 function ready() {
   const vol = CONFIG.audio?.slot?.volume ?? 0;
   if (vol <= 0 || typeof window === 'undefined') return false;
-  if (!actx) {
-    const active = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
-    if (!active) return false;
-    try {
-      actx = new (window.AudioContext || window.webkitAudioContext)();
-      master = actx.createGain();
-      master.connect(actx.destination);
-      noiseBuf = actx.createBuffer(1, Math.floor(actx.sampleRate * 0.8), actx.sampleRate);
-      const ch = noiseBuf.getChannelData(0);
-      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-    } catch (e) { actx = null; return false; }
-  }
-  master.gain.value = vol;
-  if (actx.state === 'suspended') actx.resume().catch(() => {});
-  return actx.state !== 'closed';
+  // 和其他音效共用一个 AudioContext，接在 sfx 总线的 'slot' 口上（M 键静音、限幅都管得到）
+  actx = sfxContext();
+  if (!actx) return false;
+  master = sfxOut('slot', vol);
+  noiseBuf = noiseBuffer();
+  return !!master && !!noiseBuf;
 }
 
 function env(g, t, vol, dur, attack = 0.004) {

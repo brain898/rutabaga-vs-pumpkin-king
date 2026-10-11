@@ -18,9 +18,17 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 try {
-  for (const level of [2, 3]) {
+  for (const level of [1, 2, 3]) {
     assert.equal(manifest.images[`ground_level${level}`].source, `ground_level${level}-three-sided-gates-v4.png`);
-    await page.goto(server.resolvedUrls.local[0] + `?level=${level}&god=1`);
+    await page.goto(server.resolvedUrls.local[0] + (level === 1 ? '?god=1' : `?level=${level}&god=1`));
+    if (level === 1) {
+      await page.waitForFunction(() => window.__dev?.scene() === 'Title');
+      const start = await page.evaluate(() => {
+        const c = document.querySelector('canvas').getBoundingClientRect();
+        return { x: c.left + c.width / 2, y: c.top + c.height * 520 / 640 };
+      });
+      await page.mouse.click(start.x, start.y);
+    }
     await page.waitForFunction(() => window.__dev?.scene() === 'Room');
     await page.waitForTimeout(1800);
     const geometry = await page.evaluate((level) => {

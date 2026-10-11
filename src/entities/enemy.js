@@ -29,6 +29,7 @@ export class Enemy {
     this.scene = scene;
     this.ctx = scene.ctx;
     this.type = o.type;
+    this.stage = 0;
     this.requestedType = o.requestedType || o.type;
     this.isEnemy = true;
     const scaled = o.scaled !== false;
@@ -81,7 +82,9 @@ export class Enemy {
     return this.ctx.player;
   }
   /** 减速倍率（被法杖打中、在干草雾里、被定身时 < 1），午夜狂暴时再乘加速 */
-  get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.enraged ? CONFIG.midnight.enrage.spd : 1); }
+  get clockBuff() { return this.type === 'king' ? null : CONFIG.midnight.stages[this.stage - 1]; }
+  get enraged() { return this.stage === CONFIG.midnight.stages.length; }
+  get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.clockBuff?.spd ?? 1); }
 
   /** 减速 pct%，持续 dur 秒（干草雾、Root Snare 用）。pct = 100 就是定身 */
   applySlow(pct, dur, tint = 0x9a8cff) {
@@ -93,11 +96,15 @@ export class Enemy {
 
   /** 午夜狂暴：移速、伤害变高，常驻泛红（见 config/levels.js 的 MIDNIGHT） */
   enrage() {
-    if (this.enraged || this.type === 'king') return;
-    this.enraged = true;
-    this.tintWhenNormal = 0xff9a8a;
+    this.setClockStage(CONFIG.midnight.stages.length);
+  }
+
+  setClockStage(stage) {
+    if (this.type === 'king' || stage === this.stage) return;
+    this.stage = Phaser.Math.Clamp(stage, 0, CONFIG.midnight.stages.length);
+    this.tintWhenNormal = this.clockBuff?.tint ?? null;
     if (this.slowT <= 0) this.view.setBaseTint(this.tintWhenNormal);
-    this.view.squash(1.25, 0.8, 200);
+    if (this.stage === CONFIG.midnight.stages.length) this.view.squash(1.25, 0.8, 200);
   }
 
   distToPlayer() { return Phaser.Math.Distance.Between(this.x, this.y, this.player.x, this.player.y); }
@@ -106,7 +113,7 @@ export class Enemy {
   gapToPlayer() { return this.distToPlayer() - this.radius - this.player.radius; }
 
   /** 按逐关变难倍率换算后的伤害（午夜狂暴再乘） */
-  dmg(base) { return base * this.atkScale * (this.enraged ? CONFIG.midnight.enrage.dmg : 1); }
+  dmg(base) { return base * this.atkScale * (this.clockBuff?.dmg ?? 1); }
   /** 打玩家一下（自动乘攻击倍率），返回是否真的打中（无敌帧内返回 false） */
   hurtPlayer(base) { return this.player.hurt(this.dmg(base), this.x, this.y); }
 

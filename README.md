@@ -1,4 +1,4 @@
-# Rutabaga vs. the Pumpkin King
+# The Revenge of Rutabaga
 
 Ultimate AI-Powered Game Jam #5 参赛作品（72 小时，主题 PUMPKIN + RUTABAGA）。以撒式俯视房间肉鸽：芜菁甘蓝灯笼人打南瓜头小怪，3 关、每关 4 间房，每清完一间选一扇门（战斗 / 精英 / 宝箱 / 老虎机），赶在午夜前打完，最后打南瓜王。
 
@@ -34,10 +34,11 @@ WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格
 | `?boss=15` | 进 Boss 房，而且南瓜王只剩 15% 血 → **直接看二阶段**，不用先打掉 80% |
 | `?god=1` | 不掉血 |
 | `?debug=1` | 显示碰撞框 |
+| `?secret=1` | 进隐藏房间（军械库）：武器栏扩成 5 格、全部武器到手；碰上排 / 下排台子换普通版 / 强化版，走到卡牌祭坛按 E 自选卡牌（左键加、右键减、Clear all 清空）；左门去第 1 关，右门去 Boss 房 |
 
 可以组合，例如 http://localhost:5173/?boss=15&god=1 就是「满状态围观狂暴南瓜王」。
 
-浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜，`__dev.goto('treasure')` 直接进一间宝箱房（还有 combat / elite / slots / guard / boss），`__dev.midnight()` 把午夜时钟拨到最后 1 秒，`__dev.perk('jack')` 拿一张行为卡，`__dev.tuner()` 看数值导入生效没有，`__dev.stepsMix(0.1)` / `__dev.slotMix(0.3)` 边听边调脚步声、老虎机音效的音量。
+浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜，`__dev.goto('treasure')` 直接进一间宝箱房（还有 combat / elite / slots / guard / boss），`__dev.midnight()` 把午夜时钟拨到最后 1 秒，`__dev.perk('jack')` 拿一张行为卡，`__dev.secret()` 从任何画面跳进隐藏房间，`__dev.tuner()` 看数值导入生效没有，`__dev.stepsMix(0.1)` / `__dev.slotMix(0.3)` 边听边调脚步声、老虎机音效的音量。
 
 **专门测南瓜王的**（不用打三关）：
 

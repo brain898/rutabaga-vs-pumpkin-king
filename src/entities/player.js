@@ -56,7 +56,7 @@ export class Player {
 
     // 输入
     const kb = scene.input.keyboard;
-    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,Q,SPACE');
+    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,FIVE,Q,SPACE');
     // 闪避翻滚（改版 v3）：dodgeT 翻滚剩余时间，dodgeInv 无敌剩余时间，dodgeCd 冷却
     this.dodgeT = 0;
     this.dodgeInv = 0;
@@ -80,8 +80,8 @@ export class Player {
       if (p.button === 0 && !this.dead) this.attackBufT = ATTACK_BUFFER;
     });
     scene.input.on('wheel', (p, objs, dx, dy) => { if (!this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
-    this.keys.ONE.on('down', () => run.setActiveSlot(0));
-    this.keys.TWO.on('down', () => run.setActiveSlot(1));
+    // 数字键切武器栏；平时只有 2 栏，3～5 只在隐藏房间扩栏后有用（空栏 setActiveSlot 会忽略）
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((k, i) => this.keys[k].on('down', () => run.setActiveSlot(i)));
     this.keys.Q.on('down', () => run.cycleWeapon(1));
     // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
     this.dodgeQueued = false;
