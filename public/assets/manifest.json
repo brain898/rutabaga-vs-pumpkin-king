@@ -527,27 +527,83 @@
       "kind": "ground",
       "w": 1536,
       "h": 1024,
-      "source": "ground_level2.png"
+      "source": "ground_level2-three-sided-v3.png"
     },
     "ground_level3": {
       "url": "assets/ground_level3.jpg",
       "kind": "ground",
       "w": 1536,
       "h": 1024,
-      "source": "ground_level3.png"
+      "source": "ground_level3-three-sided-v3.png"
     }
   },
   "anims": {
+    "boss_phase1_bomb": {
+      "url": "assets/boss_phase1_bomb.png",
+      "base": "boss_phase1",
+      "kind": "pose",
+      "frameWidth": 790,
+      "frameHeight": 790,
+      "frames": 4
+    },
+    "boss_phase1_charge": {
+      "url": "assets/boss_phase1_charge.png",
+      "base": "boss_phase1",
+      "kind": "pose",
+      "frameWidth": 792,
+      "frameHeight": 792,
+      "frames": 4
+    },
+    "boss_phase1_stomp": {
+      "url": "assets/boss_phase1_stomp.png",
+      "base": "boss_phase1",
+      "kind": "pose",
+      "frameWidth": 708,
+      "frameHeight": 708,
+      "frames": 4
+    },
     "boss_phase1_walk": {
       "url": "assets/boss_phase1_walk.png",
       "base": "boss_phase1",
       "kind": "walk",
       "frameWidth": 640,
       "frameHeight": 640,
-      "frames": 4,
-      "fps": 6,
-      "idleFrame": 1,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
       "liftFrame": 0
+    },
+    "boss_phase2_bomb": {
+      "url": "assets/boss_phase2_bomb.png",
+      "base": "boss_phase2",
+      "kind": "pose",
+      "frameWidth": 744,
+      "frameHeight": 744,
+      "frames": 4
+    },
+    "boss_phase2_charge": {
+      "url": "assets/boss_phase2_charge.png",
+      "base": "boss_phase2",
+      "kind": "pose",
+      "frameWidth": 756,
+      "frameHeight": 756,
+      "frames": 4
+    },
+    "boss_phase2_special": {
+      "url": "assets/boss_phase2_special.png",
+      "base": "boss_phase2",
+      "kind": "pose",
+      "frameWidth": 758,
+      "frameHeight": 758,
+      "frames": 4
+    },
+    "boss_phase2_stomp": {
+      "url": "assets/boss_phase2_stomp.png",
+      "base": "boss_phase2",
+      "kind": "pose",
+      "frameWidth": 726,
+      "frameHeight": 726,
+      "frames": 4
     },
     "boss_phase2_walk": {
       "url": "assets/boss_phase2_walk.png",
@@ -555,9 +611,9 @@
       "kind": "walk",
       "frameWidth": 640,
       "frameHeight": 640,
-      "frames": 4,
-      "fps": 6,
-      "idleFrame": 1,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
       "liftFrame": 0
     },
     "enemy_skeleton_attack": {
@@ -888,6 +944,14 @@
       "kind": "fx",
       "frameWidth": 256,
       "frameHeight": 256,
+      "frames": 4,
+      "fps": 12
+    },
+    "fx_shockwave": {
+      "url": "assets/fx_shockwave.png",
+      "kind": "fx",
+      "frameWidth": 640,
+      "frameHeight": 640,
       "frames": 4,
       "fps": 12
     },

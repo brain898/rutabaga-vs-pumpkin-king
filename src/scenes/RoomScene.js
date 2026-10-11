@@ -182,7 +182,6 @@ export class RoomScene extends Phaser.Scene {
    */
   openOverlay(mode, done) {
     this.overlay = true;
-    music.stop();   // 结算 / 老虎机界面不放战斗音乐
     this.scene.pause();
     this.scene.launch('Reward', {
       mode,
@@ -190,8 +189,6 @@ export class RoomScene extends Phaser.Scene {
         this.scene.stop('Reward');
         this.scene.resume();
         this.overlay = false;
-        // 老虎机房关掉界面后还在房间里，音乐接回来；卡牌结算之后等进下一间再放
-        if (mode === 'slots') music.play(this.ctx.info.boss ? 'boss' : 'battle');
         done?.();
       },
     });

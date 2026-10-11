@@ -27,6 +27,8 @@ function walkFps(frames) {
 /** 第二步：在 Boot 场景 create 里调用，注册动画和占位图 */
 export function registerAnims(scene) {
   for (const [k, v] of Object.entries(manifest.anims)) {
+    // 招式帧由状态机直接选择，不注册成循环动画。
+    if (v.kind === 'pose') continue;
     if (scene.anims.exists(k)) continue;
     // 特效播一次；待机慢放循环；其余（走路）按帧数取帧率循环
     const fx = v.kind === 'fx', idle = v.kind === 'idle';
@@ -70,6 +72,14 @@ export function walkAnim(baseKey, variant = '', dir = 'down') {
  */
 export function attackAnim(baseKey, dir = 'down') {
   for (const k of [`${baseKey}_attack${dir && dir !== 'down' ? '_' + dir : ''}`, `${baseKey}_attack`]) if (manifest.anims[k]) return k;
+  return null;
+}
+
+/** Boss 的指定招式；二阶段缺图时退回一阶段，不影响招式状态和判定。 */
+export function poseAnim(baseKey, move) {
+  for (const k of [`${baseKey}_${move}`, ...(baseKey === 'boss_phase2' ? [`boss_phase1_${move}`] : [])]) {
+    if (manifest.anims[k]?.kind === 'pose') return k;
+  }
   return null;
 }
 

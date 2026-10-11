@@ -52,6 +52,10 @@ export class RewardScene extends Phaser.Scene {
     setupCamera(this);
     buildReward(this, { mode: data.mode || 'cards', onContinue: () => data.onDone?.() });
   }
+  update(time, delta) {
+    // 房间暂停时音乐仍在循环，危险度随结算时间平滑回落。
+    music.tick(Math.min(0.05, delta / 1000), null);
+  }
 }
 
 export class GameOverScene extends Phaser.Scene {
