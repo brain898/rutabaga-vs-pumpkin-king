@@ -26,7 +26,8 @@ export class BootScene extends Phaser.Scene {
   }
   create() {
     registerAnims(this);
-    if (DEV.room) startRun(this, DEV.room - 1);
+    if (DEV.boss) startRun(this, 8);        // ?boss=<1-100>：直接开在 Boss 房（第 9 间）
+    else if (DEV.room) startRun(this, DEV.room - 1);
     else this.scene.start('Title');
   }
 }

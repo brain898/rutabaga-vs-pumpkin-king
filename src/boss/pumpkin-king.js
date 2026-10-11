@@ -46,6 +46,14 @@ export class PumpkinKing extends Enemy {
   get cfg() { return CONFIG.boss; }
   get enraged() { return this.phase === 2; }
 
+  /**
+   * 这一次冲撞实际用的参数：普通冲撞就是 cfg.charge，践踏后的追击冲撞会用 cfg.stomp.followUp 覆盖一部分
+   * （冲得更远、蓄力更短）。冲锋的四个环节都读这里，不要直接读 cfg.charge。
+   */
+  get chargeCfg() {
+    return this.chargeOverride ? { ...this.cfg.charge, ...this.chargeOverride } : this.cfg.charge;
+  }
+
   onSpawned() { this.enterGap(this.cfg.firstDelay); }
 
   // ---------------------------------------------------------------- 主循环
@@ -143,8 +151,13 @@ export class PumpkinKing extends Enemy {
 
   // ---------------------------------------------------------------- 冲撞
 
-  startCharge() {
-    const c = this.cfg.charge;
+  /**
+   * 开始蓄力冲撞。
+   * @param {object|null} override 覆盖 cfg.charge 的部分字段（践踏后的追击冲撞用），不传就是普通冲撞
+   */
+  startCharge(override = null) {
+    this.chargeOverride = override;
+    const c = this.chargeCfg;
     this.state = 'chargeWind';
     this.windup = this.enraged ? c.windupEnraged : c.windup;
     this.t = this.windup;
@@ -164,7 +177,7 @@ export class PumpkinKing extends Enemy {
   chargeLength(dir) {
     const b = this.ctx.room.bounds, r = this.radius, x = this.x, y = this.y;
     const cx = Math.cos(dir), cy = Math.sin(dir);
-    let L = cells(this.cfg.charge.maxDist);
+    let L = cells(this.chargeCfg.maxDist);
     if (cx > 1e-6) L = Math.min(L, (b.right - r - x) / cx);
     else if (cx < -1e-6) L = Math.min(L, (b.left + r - x) / cx);
     if (cy > 1e-6) L = Math.min(L, (b.bottom - r - y) / cy);
@@ -188,7 +201,7 @@ export class PumpkinKing extends Enemy {
       this.travel = 0;
       this.lastX = this.x;
       this.lastY = this.y;
-      const c = this.cfg.charge, spd = this.enraged ? c.spdEnraged : c.spd;
+      const c = this.chargeCfg, spd = this.enraged ? c.spdEnraged : c.spd;
       this.chargeSpd = spd;
       this.t = c.maxDist / spd + 0.6; // 保险：卡住了也会停
       this.view.jitter = 0;
@@ -200,7 +213,7 @@ export class PumpkinKing extends Enemy {
   }
 
   thinkChargeGo(dt) {
-    const c = this.cfg.charge, p = this.player;
+    const c = this.chargeCfg, p = this.player;
     this.travel += Math.hypot(this.x - this.lastX, this.y - this.lastY);
     this.lastX = this.x;
     this.lastY = this.y;
@@ -219,7 +232,8 @@ export class PumpkinKing extends Enemy {
   }
 
   endCharge(hitWall) {
-    const c = this.cfg.charge;
+    const c = this.chargeCfg;      // 先取合并后的参数（recover / missStun 也可能被覆盖）
+    this.chargeOverride = null;    // 这一招收尾，下一次冲撞恢复普通参数
     this.stop();
     this.view.setBaseTint(null);
     if (hitWall) {
@@ -299,6 +313,8 @@ export class PumpkinKing extends Enemy {
     this.stompAir = Math.min(c.air, this.stompWind * 0.5);
     this.stompHit = false;
     this.stompBlink = null;
+    // 追击冲撞的倒计时：砸地那一刻才开始走（见 stompImpact），关闭时给 0 就不会触发
+    this.stompFollowT = 0;
     this.t = c.total;
     this.stop();
     this.stompX = this.x;
@@ -334,12 +350,34 @@ export class PumpkinKing extends Enemy {
     } else if (!this.stompHit) {
       this.stompImpact();
     }
+    // 砸地之前这一招不能结束（total 调得比 windup 小时也不会漏掉砸地这一下）
+    if (!this.stompHit) return;
+    // 砸完之后紧接着接一个远距离冲撞（惩罚贴脸打法）：计时从砸地那一刻开始，不等这一招收尾。
+    // 这里要提前 return：total 可能比「windup + delay」还短（比如 total 1.3、windup 1、delay 0.35），
+    // 要是让 total 先到期，这一招就收尾了，追击永远轮不到。
+    if (this.stompFollowT > 0) {
+      this.stompFollowT -= dt;
+      if (this.stompFollowT <= 0) { this.startStompFollow(); return; }
+      return;
+    }
     if (this.t <= 0) this.enterGap();
+  }
+
+  /** 践踏之后立刻朝玩家接一个冲得更远、蓄力更短的冲撞 */
+  startStompFollow() {
+    const f = this.cfg.stomp.followUp;
+    this.stompFollowT = 0;
+    this.removeWarn(this.stompWarn);
+    this.removeWarn(this.stompBlink);
+    this.stompWarn = this.stompBlink = null;
+    this.startCharge(f);
   }
 
   stompImpact() {
     const c = this.cfg.stomp, v = this.view, scene = this.scene, p = this.player;
     this.stompHit = true;
+    // 砸地这一刻开始算追击冲撞的起手时间（连招的感觉，不是等这一招收完）
+    this.stompFollowT = c.followUp?.enabled ? (c.followUp.delay ?? 0.35) : 0;
     this.removeWarn(this.stompWarn);
     this.removeWarn(this.stompBlink);
     this.stompWarn = this.stompBlink = null;

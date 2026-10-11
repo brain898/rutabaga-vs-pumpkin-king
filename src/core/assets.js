@@ -2,7 +2,7 @@
 // 清单里有什么就加载什么；代码里引用了清单里没有的 key，会自动换成一个占位图，不会崩。
 import { CONFIG } from '../config/index.js';
 
-let manifest = { images: {}, anims: {} };
+let manifest = { images: {}, anims: {}, audio: {} };
 const MISSING = '__missing';
 
 /** 第一步：在 Boot 场景 preload 里调用，先加载清单，清单加载完自动排队加载所有图片 */
@@ -80,3 +80,10 @@ export function animInfo(key) { return manifest.anims[key] || null; }
 
 /** 清单里所有动画 key（调试用） */
 export function animKeys() { return Object.keys(manifest.anims); }
+
+/**
+ * 清单里的音效信息 { url, kind, dur }，没有返回 null。
+ * 音效不走 Phaser 的加载器（一个实例同时在放只有一路，脚步声要能叠），
+ * 由 core/steps.js 拿 url 自己 fetch + decodeAudioData。
+ */
+export function audioInfo(key) { return manifest.audio?.[key] || null; }

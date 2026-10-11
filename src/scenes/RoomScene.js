@@ -9,6 +9,7 @@ import { buildRoom } from '../room/index.js';
 import { Player } from '../entities/player.js';
 import { createHud } from '../ui/index.js';
 import { setupCamera } from '../core/screen.js';
+import { applyDevBossHp } from '../core/dev.js';
 
 export class RoomScene extends Phaser.Scene {
   constructor() { super('Room'); }
@@ -54,6 +55,7 @@ export class RoomScene extends Phaser.Scene {
 
     this.hud = createHud(this);
     this.spawnWave(info);
+    applyDevBossHp(this.ctx);   // 只对 ?boss=<百分比> 生效：给南瓜王设个起始血量（调试后门）
 
     listen(this, EV.PLAYER_DEAD, () => {
       this.time.delayedCall(1200, () => this.scene.start('GameOver'));

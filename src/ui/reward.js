@@ -6,6 +6,7 @@ import { EV, listen } from '../core/events.js';
 import { rollOffer, isRare, cardText } from '../core/cards.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { text, button, COLORS } from './style.js';
+import { slotSfx } from './slot-sfx.js';
 
 // 卡面模板上各部分的位置（占卡面高度的比例，从上往下量）：圆框中心、标题行、效果行
 const CARD_LAYOUT = {
@@ -126,6 +127,7 @@ export function buildReward(scene, { onContinue }) {
   });
 
   // ---------- 老虎机 ----------
+  slotSfx.warm();
   const mS = MACHINE.h / (imageInfo('slot_machine')?.h || 768);
   const mW = (imageInfo('slot_machine')?.w || 542) * mS;
   const mLeft = MACHINE.x - mW / 2, mTop = MACHINE.y - MACHINE.h / 2;
@@ -153,10 +155,13 @@ export function buildReward(scene, { onContinue }) {
     img.setScale(ICON / w * 1.1);
   }
   function tickReels(dt) {
-    reels.forEach((r) => {
+    reels.forEach((r, i) => {
       if (!r.spinning) return;
       r.phase += dt * 1100;
       const base = Math.floor(r.phase / GAP), off = r.phase % GAP;
+      // 每转过两个图标咔哒一声：一个卷轴约 10 次/秒，停下时咔哒自然变稀
+      const beat = Math.floor(base / 2);
+      if (beat !== r.beat) { r.beat = beat; slotSfx.tick(i); }
       r.strip.forEach((s, k) => {
         const id = r.order[(base + k) % r.order.length];
         fitIcon(s, wkey(scene, id, false));
@@ -214,6 +219,7 @@ export function buildReward(scene, { onContinue }) {
     spinning = true;
     msg.setText('');
     refresh();
+    slotSfx.lever();
     const forced = scene.rewardForce; // 调试用：scene.rewardForce = ['axe','axe','bow'] 指定下一次结果
     scene.rewardForce = null;
     const res = forced || [0, 1, 2].map(() => ids[Math.floor(Math.random() * ids.length)]);
@@ -225,6 +231,7 @@ export function buildReward(scene, { onContinue }) {
       r.spinning = true;
       scene.time.delayedCall(stops[i], () => {
         r.spinning = false;
+        slotSfx.reelStop(i);
         r.strip.forEach((s) => s.setVisible(false));
         fitIcon(r.result, wkey(scene, res[i], false));
         r.result.setVisible(true).setY(r.cy - 26);
@@ -246,6 +253,7 @@ export function buildReward(scene, { onContinue }) {
       }
     });
     if (n < 2) {
+      slotSfx.lose();
       puff();
       popText('No luck', '#bfae98', 26);
       msg.setText('No luck. Three different.');
@@ -253,6 +261,7 @@ export function buildReward(scene, { onContinue }) {
       return;
     }
     const enh = n === 3;
+    if (enh) slotSfx.jackpot(); else slotSfx.win();
     const r = run.giveWeapon(best, enh);
     if (enh) { goldFlash(); popText('JACKPOT', COLORS.gold, 44); }
     if (r.result === 'full') {

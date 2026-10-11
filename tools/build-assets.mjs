@@ -5,6 +5,7 @@
 //   npm run assets                       处理单图 + 逐帧动画（默认读 03-素材/1010-逐帧动画/）
 //   npm run assets -- --no-anim          只处理单图，忽略所有动画（验证回退用）
 //   npm run assets -- --anim-dir <目录>  从别的目录读动画四宫格（测试素材用）
+//   npm run assets -- --only-sounds      只重新同步音效，不动图片（素材目录不在手边时也能跑）
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ const OUT_DIR = path.join(ROOT, 'public/assets');
 
 const args = process.argv.slice(2);
 const NO_ANIM = args.includes('--no-anim');
+const ONLY_SOUNDS = args.includes('--only-sounds');
 const animDirArg = args.indexOf('--anim-dir');
 const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg + 1]) : DEFAULT_ANIM_DIR;
 // 动画目录下的覆盖子文件夹：里面的同名四宫格优先于动画目录本身的（美术出了新版又想保留旧版时用）。
@@ -296,7 +298,7 @@ async function placeActor(frame, k, size) {
 }
 
 // ---------- 主流程 ----------
-const manifest = { generated: new Date().toISOString(), images: {}, anims: {} };
+const manifest = { generated: new Date().toISOString(), images: {}, anims: {}, audio: {} };
 let totalBytes = 0;
 
 function record(key, file, extra) {
@@ -541,7 +543,55 @@ async function processAnims() {
   return animByBase;
 }
 
+// ---------- 音效 ----------
+// 走路脚步声这类音效的源文件在 assets-src/audio/，由 tools/build-steps.mjs 从原始 foley 录音里切好。
+// 这里只做「复制进 public/assets + 写清单」：切素材那一步在 build-steps.mjs，
+// 因为原始录音有十几 MB，不进仓库，只有主开发机器上有。
+const SOUND_DIR = path.join(ROOT, 'assets-src/audio');
+/** key 去掉结尾序号后对应哪种音效（写进清单，游戏里可以按 kind 找） */
+const SOUND_KINDS = { step_dirt: 'step' };
+
+/** 读 wav 头算时长（秒）：data 块字节数 ÷ 每秒字节数 */
+function wavDuration(file) {
+  const buf = fs.readFileSync(file);
+  let byteRate = 0, dataSize = 0;
+  for (let p = 12; p + 8 <= buf.length;) {
+    const id = buf.toString('ascii', p, p + 4);
+    const size = buf.readUInt32LE(p + 4);
+    if (id === 'fmt ') byteRate = buf.readUInt32LE(p + 8 + 8);
+    else if (id === 'data') { dataSize = size; break; }
+    p += 8 + size + (size & 1);
+  }
+  return byteRate ? +(dataSize / byteRate).toFixed(3) : 0;
+}
+
+function processSounds() {
+  if (!fs.existsSync(SOUND_DIR)) { console.log(`  没有音效源目录，跳过：${SOUND_DIR}`); return; }
+  const files = fs.readdirSync(SOUND_DIR).filter((f) => f.endsWith('.wav')).sort();
+  if (!files.length) { console.log('  音效源目录里没有 wav，跳过'); return; }
+  for (const f of files) {
+    const dst = path.join(OUT_DIR, f);
+    fs.copyFileSync(path.join(SOUND_DIR, f), dst);
+    const key = f.replace(/\.wav$/, '');
+    const kind = SOUND_KINDS[key.replace(/_\d+$/, '')] || 'sfx';
+    totalBytes += fs.statSync(dst).size;
+    manifest.audio[key] = { url: 'assets/' + f, kind, dur: wavDuration(dst) };
+    console.log(`  音效 ${key}：${manifest.audio[key].dur}s，来自 assets-src/audio/${f}`);
+  }
+}
+
 async function main() {
+  if (ONLY_SOUNDS) {
+    // 只同步音效：图片、动画沿用现有清单，一个文件都不删
+    const mf = path.join(OUT_DIR, 'manifest.json');
+    if (fs.existsSync(mf)) Object.assign(manifest, JSON.parse(fs.readFileSync(mf, 'utf8')));
+    manifest.audio = {};
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    processSounds();
+    fs.writeFileSync(mf, JSON.stringify(manifest, null, 2));
+    console.log(`完成（--only-sounds）：音效 ${Object.keys(manifest.audio).length} 个，共 ${(totalBytes / 1024).toFixed(0)} KB`);
+    return;
+  }
   console.log(`源目录：${SRC_DIR}`);
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -550,8 +600,10 @@ async function main() {
   await processItems();
   await processSheets();
   await processGrounds();
+  processSounds();
   fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  console.log(`完成：${Object.keys(manifest.images).length} 张图，${Object.keys(manifest.anims).length} 个动画，共 ${(totalBytes / 1024).toFixed(0)} KB`);
+  console.log(`完成：${Object.keys(manifest.images).length} 张图，${Object.keys(manifest.anims).length} 个动画，` +
+    `${Object.keys(manifest.audio).length} 个音效，共 ${(totalBytes / 1024).toFixed(0)} KB`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
