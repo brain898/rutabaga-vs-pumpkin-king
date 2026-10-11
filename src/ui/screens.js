@@ -19,8 +19,14 @@ export function buildTitle(scene, { onStart }) {
   button(scene, 480, 520, 'Start', onStart);
   text(scene, 480, 588, 'WASD move · Mouse aim · Left click attack (hold for a 3-hit combo) · SPACE roll', 14, COLORS.dim);
   text(scene, 480, 610, 'Right click throw axe · Wheel / 1 2 switch weapon · E use · M mute', 13, COLORS.dim);
-  if (TUNER_STATUS.source) text(scene, 8, 630, `Tuner values loaded (${TUNER_STATUS.applied.length} changes)`, 12, COLORS.dim, { ox: 0, oy: 1 });
-  if (TUNER_STATUS.error) text(scene, 8, 630, 'Tuner code could not be read', 12, COLORS.red, { ox: 0, oy: 1 });
+  // 数值导入的自检提示（左下角）。有错就只显示错，不要和「已导入」叠在同一行
+  const tn = [];
+  if (TUNER_STATUS.error) tn.push(['Tuner: ' + TUNER_STATUS.error, COLORS.red]);
+  else if (TUNER_STATUS.source) {
+    tn.push([`Tuner values loaded from ${TUNER_STATUS.source} (${TUNER_STATUS.applied.length} changes)`, COLORS.dim]);
+    if (TUNER_STATUS.skipped?.length) tn.push([`${TUNER_STATUS.skipped.length} field(s) ignored — see console (__dev.tuner())`, COLORS.red]);
+  }
+  tn.forEach(([msg, color], i) => text(scene, 8, 630 - i * 16, msg, 12, color, { ox: 0, oy: 1, wrap: 700 }));
   // 背景里飘几颗南瓜
   for (let k = 0; k < 6; k++) {
     const p = scene.add.image(60 + k * 168, 650, tex(scene, 'pickup_pumpkin')).setAlpha(0.35);

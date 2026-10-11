@@ -18,6 +18,7 @@ import { setupCamera } from '../core/screen.js';
 import { DEPTH } from '../core/actor-view.js';
 import { floatText } from '../core/fx.js';
 import { sfx, playMusic, toggleMute } from '../core/sfx.js';
+import { applyDevBossHp } from '../core/dev.js';
 
 export class RoomScene extends Phaser.Scene {
   constructor() { super('Room'); }
@@ -74,8 +75,10 @@ export class RoomScene extends Phaser.Scene {
     this.options = nextOptions(info, run.levelUsed, this.ctx.room.freeWalls.length);
     if (this.options.length) this.ctx.room.setDoors(this.options);
 
-    if (info.fight) this.spawnWave(info);
-    else {
+    if (info.fight) {
+      this.spawnWave(info);
+      applyDevBossHp(this.ctx);   // 只对 ?boss=<百分比> 生效：给南瓜王设个起始血量（调试后门）
+    } else {
       // 宝箱房、老虎机房：没有怪，门直接开
       this.cleared = true;
       this.time.delayedCall(300, () => this.ctx.room.openGate());

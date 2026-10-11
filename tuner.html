@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>僵尸 / 南瓜王 数值可视化</title>
+<style>
+  :root { --bg:#120d0a; --panel:#1d140f; --line:#3a2a1d; --text:#f3e9dc; --dim:#bfae98; --orange:#ff9a2e; --gold:#ffd36b; --red:#e8586a; --green:#9be29b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:20px 24px 80px; background:var(--bg); color:var(--text);
+         font:14px/1.55 "Trebuchet MS", Verdana, "Microsoft YaHei", sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; color:var(--gold); }
+  h2 { font-size:17px; margin:26px 0 10px; color:var(--orange); border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:14px; margin:16px 0 8px; color:var(--dim); font-weight:normal; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:18px; }
+  .sub code { color:var(--orange); }
+  .cols { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .panel.grow { flex:1 1 340px; min-width:320px; }
+  table { border-collapse:collapse; width:100%; }
+  td, th { padding:3px 6px; text-align:left; font-weight:normal; }
+  th { color:var(--dim); font-size:12px; border-bottom:1px solid var(--line); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .field { display:grid; grid-template-columns:112px 1fr 74px; gap:8px; align-items:center; margin:5px 0; }
+  .field label { color:var(--dim); font-size:13px; }
+  .field input[type=range] { width:100%; accent-color:var(--orange); }
+  .field input[type=number] { width:74px; background:#0d0908; color:var(--text); border:1px solid var(--line);
+                              border-radius:4px; padding:2px 5px; font-variant-numeric:tabular-nums; }
+  .field .hint { grid-column:2 / 4; color:#7d6d5c; font-size:11px; margin:-3px 0 3px; }
+  .cards { display:flex; gap:10px; flex-wrap:wrap; margin:6px 0 4px; }
+  .card { background:#0d0908; border:1px solid var(--line); border-radius:6px; padding:8px 12px; min-width:118px; }
+  .card .k { color:var(--dim); font-size:11px; }
+  .card .v { font-size:19px; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .card .v small { font-size:12px; color:var(--dim); }
+  .card.warn .v { color:var(--red); }
+  .bar { display:grid; grid-template-columns:96px 1fr 78px; gap:8px; align-items:center; margin:3px 0; font-size:13px; }
+  .bar .track { background:#0d0908; border-radius:3px; height:15px; overflow:hidden; }
+  .bar .fill { height:100%; background:linear-gradient(90deg,#8a5530,#ff9a2e); }
+  .bar.me .fill { background:linear-gradient(90deg,#7a4a9a,#c78aff); }
+  .bar .val { text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .bar .name { color:var(--dim); }
+  .bar.me .name { color:#c78aff; }
+  svg text { fill:var(--dim); font-size:11px; font-family:inherit; }
+  pre { background:#0d0908; border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto;
+        color:var(--green); font-size:12px; max-height:320px; }
+  button { background:#6b3f22; color:var(--text); border:1px solid #1a1020; border-radius:5px; padding:6px 14px;
+           font:inherit; cursor:pointer; }
+  button:hover { background:#8a5530; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+  .tag { display:inline-block; background:#2a1b12; border:1px solid var(--line); border-radius:4px;
+         padding:1px 7px; font-size:12px; color:var(--dim); margin-right:6px; }
+  .warnbox { border-left:3px solid var(--red); background:#1f0f12; padding:8px 12px; margin:10px 0; font-size:13px; }
+  .okbox { border-left:3px solid var(--green); background:#0f1a10; padding:8px 12px; margin:10px 0; font-size:13px; }
+</style>
+</head>
+<body>
+<h1>僵尸 / 南瓜王 数值可视化</h1>
+<div class="sub">
+  数值是<strong>直接读游戏里的配置</strong>（<code>src/config/monsters.js</code>、<code>boss.js</code>、<code>weapons.js</code>、<code>base.js</code>），
+  拖滑块改的是本页的副本，改不坏游戏；推导公式都照抄 <code>core/run-state.js</code> 和 <code>core/combat.js</code>。
+  用 <code>npm run dev</code> 打开 <code>/tuner.html</code>。定好数之后点下面的「导出改动」粘回配置文件。
+</div>
+
+<div class="row">
+  <label class="tag"><input type="checkbox" id="enh"> 强化版武器（+<span id="enhPct"></span>% 伤害）</label>
+  <span class="tag">玩家血量 <b id="pHp"></b></span>
+  <span class="tag">玩家移速 <b id="pSpd"></b> 格/秒</span>
+  <span class="tag">无敌帧 <b id="iframe"></b> 秒</span>
+  <button id="reset">恢复文件里的值</button>
+</div>
+
+<h2>一、僵尸 <span style="font-size:12px;color:var(--dim)">zomb · enemies/zombie.js</span></h2>
+<div class="cols">
+  <div class="panel grow" id="zombFields"></div>
+  <div class="panel grow">
+    <h3>推导值</h3>
+    <div class="cards" id="zombCards"></div>
+    <h3>一处细节</h3>
+    <div id="zombNotes" style="font-size:13px;color:var(--dim)"></div>
+  </div>
+</div>
+<div class="cols" style="margin-top:14px">
+  <div class="panel grow">
+    <h3>和其它小怪比（同口径）</h3>
+    <div style="color:#7d6d5c;font-size:11px;margin-bottom:6px">
+      DPS 都按「一轮攻击循环」估算：僵尸 预警+冲刺+冷却，吸血鬼 冷却+撕咬，女巫 冷却+施法，骷髅 前摇+回手+骨头往返
+    </div>
+    <div id="monsterHp"></div>
+    <div id="monsterSpd"></div>
+    <div id="monsterDmg"></div>
+    <div id="monsterDps"></div>
+  </div>
+  <div class="panel grow">
+    <h3>各武器打死僵尸要多久（逐关血量）</h3>
+    <table id="zombTtk"></table>
+  </div>
+</div>
+
+<h2>二、南瓜王 <span style="font-size:12px;color:var(--dim)">king · boss/pumpkin-king.js</span></h2>
+<div class="cols">
+  <div class="panel grow" id="bossFields"></div>
+  <div class="panel grow">
+    <h3>两阶段的关键数字</h3>
+    <div class="cards" id="bossCards"></div>
+    <div id="bossNotes" style="font-size:12px;color:var(--dim);margin:8px 0 2px"></div>
+    <h3>一轮出招循环（甘特图）</h3>
+    <div id="bossTimeline"></div>
+  </div>
+</div>
+<div class="cols" style="margin-top:14px">
+  <div class="panel grow">
+    <h3>招式伤害 vs 玩家血量</h3>
+    <table id="bossHits"></table>
+  </div>
+  <div class="panel grow">
+    <h3>各武器打死南瓜王要多久</h3>
+    <table id="bossTtk"></table>
+  </div>
+</div>
+
+<h2>三、拿去用</h2>
+<div class="row">
+  <button id="code">① 生成导入码</button>
+  <button id="copyLink" style="display:none">② 复制分享链接（最省事，不用改文件）</button>
+  <button id="copyCode" style="display:none">复制导入码（想存进项目再用）</button>
+  <button id="export">生成可粘贴的代码片段</button>
+</div>
+<pre id="out">（还没改任何数值）</pre>
+
+<script type="module">
+import { CONFIG } from '/src/config/index.js';
+
+const $ = (id) => document.getElementById(id);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const playerHp = () => CONFIG.base.pHp;
+
+// 原始值（「恢复」和「导出」都拿它对比）
+const FILE = { zomb: clone(CONFIG.monsters.zomb), boss: clone(CONFIG.boss) };
+const zomb = clone(CONFIG.monsters.zomb);
+const boss = clone(CONFIG.boss);
+const enh = () => $('enh').checked;
+
+// ---------- 公式（照抄游戏代码） ----------
+/** 攻击间隔（秒）：run-state.js attackInterval —— 攻速 50 = 每秒 1 下 */
+const interval = (id) => {
+  const perSec = (CONFIG.weapons[id].aspd / 50) * CONFIG.base.aspdUnit;
+  return perSec > 0 ? 1 / perSec : 99;
+};
+/** 单发伤害（含强化版加成，不含暴击）：combat.js rollDamage + run-state.js damageMult */
+const shotDmg = (id) => CONFIG.weapons[id].dmg * (enh() ? 1 + CONFIG.drops.enhPct / 100 : 1);
+/** 理论 DPS（假设弹无虚发、不暴击） */
+const dps = (id) => shotDmg(id) / interval(id);
+/** 逐关变难的血量倍率：levels.js DIFFICULTY + run-state.js enemyHpScale */
+const hpScale = (level) => {
+  const d = CONFIG.difficulty;
+  if (!d.enabled) return 1;
+  return d.mode === 'mul' ? (1 + d.hpPct / 100) ** (level - 1) : 1 + (d.hpPct / 100) * (level - 1);
+};
+const atkScale = (level) => {
+  const d = CONFIG.difficulty;
+  if (!d.enabled) return 1;
+  return d.mode === 'mul' ? (1 + d.atkPct / 100) ** (level - 1) : 1 + (d.atkPct / 100) * (level - 1);
+};
+const f = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d);
+const f1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
+
+// ---------- 僵尸的推导 ----------
+function zombDerived() {
+  const dashDist = zomb.dash * zomb.dashDur;              // zombie.js startTele：预警线长度
+  const cycle = zomb.tele + zomb.dashDur + zomb.cd;        // 预警 → 冲刺 → 冷却
+  return {
+    dashDist, cycle,
+    dps: zomb.dmg / cycle,
+    hitsToKillPlayer: Math.ceil(playerHp() / zomb.dmg),
+    perSec: 1 / cycle,
+    // 冲刺速度 vs 玩家移速：跑得掉吗
+    outrun: zomb.dash > CONFIG.base.pSpeed,
+  };
+}
+
+// ---------- 南瓜王的推导 ----------
+/** 一轮「招式 + 间隔」：间隔 gap（pumpkin-king.js enterGap）+ 招式本体 */
+function bossPhases() {
+  const mk = (phase) => {
+    const p2 = phase === 2;
+    const gap = p2 ? boss.gapEnraged : boss.gap;
+    const chargeWind = p2 ? boss.charge.windupEnraged : boss.charge.windup;
+    const chargeSpd = p2 ? boss.charge.spdEnraged : boss.charge.spd;
+    const travel = boss.charge.maxDist / chargeSpd;                 // 冲满 maxDist 的时间
+    const chargeTotal = chargeWind + travel + boss.charge.recover;  // 撞到人
+    const chargeMiss = chargeWind + travel + (p2 ? boss.charge.missStunEnraged : boss.charge.missStun);
+    const bombTotal = boss.bomb.throwTime + boss.bomb.fall;         // 扔 + 落地
+    const stompTotal = boss.stomp.total;                            // total 里含蓄力和砸地
+    const cycle = { charge: gap + chargeTotal, chargeMiss: gap + chargeMiss, bomb: gap + bombTotal, stomp: gap + stompTotal };
+    // 一轮完整循环的伤害/时间：一阶段 冲撞×2 + 炸弹×1；二阶段 冲撞×1 + 炸弹×1 + 冲撞×1（按 pattern 数）
+    const pat = p2 ? boss.patternEnraged : boss.pattern;
+    let time = 0, dmg = 0;
+    for (const a of pat) {
+      if (a === 'charge') { time += cycle.charge; dmg += boss.charge.dmg; }
+      else if (a === 'bomb') { time += cycle.bomb; dmg += boss.bomb.dmg * (p2 ? boss.bomb.countEnraged : boss.bomb.count); }
+    }
+    return { phase, gap, chargeWind, chargeSpd, travel, chargeTotal, chargeMiss, bombTotal, stompTotal, cycle, pattern: pat, loopTime: time, loopDmg: dmg, loopDps: dmg / time };
+  };
+  return { p1: mk(1), p2: mk(2) };
+}
+
+// ---------- 控件 ----------
+const RANGES = {
+  zomb: {
+    hp: [10, 400, 5, '血量'], spd: [0.2, 6, 0.1, '移速（格/秒）'], dmg: [1, 60, 1, '冲刺伤害'],
+    cd: [0.2, 8, 0.1, '冲刺后冷却（秒）'], trigger: [1, 12, 0.5, '多近才发动（格）'],
+    tele: [0.1, 3, 0.05, '预警时长（秒）'], dash: [1, 20, 0.5, '冲刺速度（格/秒）'], dashDur: [0.1, 2, 0.05, '冲刺时长（秒）'],
+  },
+  boss: {
+    hp: [200, 6000, 50, '血量'], enrageAt: [0.05, 0.9, 0.05, '狂暴阈值（血量比例）'],
+    gap: [1, 12, 0.5, '招式间隔（秒）'], gapEnraged: [0.5, 12, 0.5, '狂暴后间隔（秒）'],
+    walkSpd: [0, 4, 0.1, '间隔里走向玩家的速度'], firstDelay: [0, 8, 0.5, '开场等待（秒）'],
+  },
+  charge: {
+    dmg: [1, 60, 1, '冲撞伤害'], windup: [0.2, 5, 0.1, '蓄力（秒）'], windupEnraged: [0.2, 5, 0.1, '狂暴后蓄力'],
+    spd: [1, 20, 0.5, '冲撞速度（格/秒）'], spdEnraged: [1, 20, 0.5, '狂暴后速度'],
+    maxDist: [1, 16, 0.5, '最远冲多少格'], missStun: [0, 6, 0.5, '没撞到呆多久（秒）'], missStunEnraged: [0, 6, 0.5, '狂暴后没撞到呆多久'],
+  },
+  bomb: { dmg: [1, 60, 1, '南瓜伤害'], fall: [0.5, 6, 0.1, '从扔到炸（秒）'], radius: [0.3, 5, 0.1, '爆炸半径（格）'], count: [1, 5, 1, '一阶段扔几个'], countEnraged: [1, 6, 1, '狂暴后扔几个'] },
+  stomp: { dmg: [1, 80, 1, '践踏伤害'], windup: [0.2, 5, 0.1, '蓄力（秒）'], windupEnraged: [0.1, 5, 0.1, '狂暴后蓄力'], total: [0.5, 8, 0.1, '整招时长（秒）'], radius: [0.5, 6, 0.1, '范围半径（格）'] },
+  followUp: {
+    delay: [0, 2, 0.05, '砸后多久起手（秒）'], windup: [0.1, 3, 0.1, '蓄力（秒）'], windupEnraged: [0.1, 3, 0.1, '狂暴后蓄力'],
+    maxDist: [2, 16, 0.5, '冲多少格'], spd: [1, 20, 0.5, '冲撞速度（格/秒）'], spdEnraged: [1, 20, 0.5, '狂暴后速度'],
+    missStun: [0, 4, 0.1, '没撞到发呆（秒）'], missStunEnraged: [0, 4, 0.1, '狂暴后没撞到发呆'],
+  },
+};
+
+function buildFields(host, obj, spec, group) {
+  host.innerHTML = '';
+  for (const [k, [min, max, step, label]] of Object.entries(spec)) {
+    const row = document.createElement('div');
+    row.className = 'field';
+    const id = `f_${group}_${k}`;
+    row.innerHTML = `<label for="${id}">${label}</label>
+      <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${obj[k]}">
+      <input type="number" id="${id}_n" min="${min}" max="${max}" step="${step}" value="${obj[k]}">`;
+    host.appendChild(row);
+    const r = row.querySelector('input[type=range]'), n = row.querySelector('input[type=number]');
+    const set = (v) => { obj[k] = +v; r.value = v; n.value = v; render(); };
+    r.addEventListener('input', () => set(r.value));
+    n.addEventListener('input', () => set(n.value));
+  }
+}
+
+/** 布尔字段用勾选框（比如追击冲撞的开关） */
+function buildCheck(host, obj, key, label) {
+  const row = document.createElement('div');
+  row.className = 'field';
+  row.innerHTML = `<label for="f_${key}">${label}</label>
+    <input type="checkbox" id="f_${key}" ${obj[key] ? 'checked' : ''} style="justify-self:start;width:16px;height:16px;accent-color:var(--orange)">
+    <span></span>`;
+  host.appendChild(row);
+  row.querySelector('input').addEventListener('change', (e) => { obj[key] = e.target.checked; render(); });
+}
+
+// ---------- 图表 ----------
+function bars(host, rows, unit, digits = 1) {
+  const max = Math.max(...rows.map((r) => r.v), 1e-6);
+  host.innerHTML = rows.map((r) => `<div class="bar${r.me ? ' me' : ''}">
+      <span class="name">${r.name}</span>
+      <div class="track"><div class="fill" style="width:${(r.v / max) * 100}%"></div></div>
+      <span class="val">${f(r.v, digits)}${r.suffix ?? unit}</span></div>`).join('');
+}
+
+/** 甘特图：一轮循环里每一段占多久 */
+function timeline(host) {
+  const { p1, p2 } = bossPhases();
+  const detail = (label, p) => {
+    const total = p.loopTime;
+    const segs = [];
+    for (const a of p.pattern) {
+      segs.push({ k: '间隔', t: p.gap, c: '#3f3025' });
+      if (a === 'charge') {
+        segs.push({ k: '蓄力', t: p.chargeWind, c: '#a04444' });
+        segs.push({ k: `冲 ${f1(p.travel)}s`, t: p.travel, c: '#d06a4a' });
+        segs.push({ k: '收势', t: boss.charge.recover, c: '#6a4a3a' });
+      } else if (a === 'bomb') {
+        segs.push({ k: '扔', t: boss.bomb.throwTime, c: '#b08a3a' });
+        segs.push({ k: `飞+落地 ${f1(boss.bomb.fall)}s`, t: boss.bomb.fall, c: '#8a6a2a' });
+      } else {
+        segs.push({ k: `践踏 ${f1(p.stompTotal)}s`, t: p.stompTotal, c: '#8a6aa0' });
+      }
+    }
+    const w = (t) => (t / total) * 100;
+    return `<div style="margin:10px 0 4px;color:var(--dim);font-size:12px">${label} 一轮 ${f1(total)} 秒，合计 ${f1(p.loopDmg)} 伤害 → 理论 ${f(p.loopDps)} 血/秒</div>
+      <div style="display:flex;height:26px;border-radius:4px;overflow:hidden;border:1px solid var(--line)">
+        ${segs.map((s) => `<div title="${s.k} ${f1(s.t)}s" style="width:${w(s.t)}%;background:${s.c};border-right:1px solid #120d0a"></div>`).join('')}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:5px;font-size:11px;color:var(--dim)">
+        ${[...new Set(segs.map((s) => s.c))].map((c) => {
+          const s = segs.find((x) => x.c === c);
+          return `<span><span style="display:inline-block;width:9px;height:9px;background:${c};border-radius:2px;margin-right:4px"></span>${s.k}</span>`;
+        }).join('')}
+      </div>`;
+  };
+  host.innerHTML = detail('一阶段', p1) + detail('二阶段（狂暴）', p2);
+}
+
+// ---------- 渲染 ----------
+function render() {
+  const d = zombDerived();
+  const { p1, p2 } = bossPhases();
+  const pHp = playerHp();
+
+  // 僵尸卡片
+  $('zombCards').innerHTML = [
+    ['冲刺距离', f(d.dashDist), '格', false],
+    ['一轮用时', f(d.cycle), '秒', false],
+    ['理论 DPS', f(d.dps), '血/秒', false],
+    ['打玩家', d.hitsToKillPlayer, `下死（${pHp} 血）`, false],
+    ['冲刺速度', f1(zomb.dash), d.outrun ? '格/秒，跑不掉' : '格/秒，跑得掉', d.outrun],
+  ].map(([k, v, u, warn]) => `<div class="card${warn ? ' warn' : ''}"><div class="k">${k}</div><div class="v">${v} <small>${u}</small></div></div>`).join('');
+
+  $('zombNotes').innerHTML = `
+    触发距离 <b>${f1(zomb.trigger)} 格</b>：玩家得在这个距离外才能安全输出，
+    而武器里最长的手是弓/法杖（${f1(CONFIG.weapons.bow.range)} / ${f1(CONFIG.weapons.staff.range)} 格），近战只有
+    ${f1(CONFIG.weapons.sword.range)} 格 —— 僵尸会在近战够到它之前就发动。<br>
+    冲刺 <b>${f1(zomb.dash)} 格/秒</b> 对比玩家 <b>${f1(CONFIG.base.pSpeed)} 格/秒</b>：
+    ${d.outrun ? '<span style="color:var(--red)">正面跑不掉，只能横向侧移躲</span>' : '<span style="color:var(--green)">玩家跑得掉，可以直接拉开</span>'}。
+    挨打后有 ${f1(CONFIG.base.iframe)} 秒无敌帧，比一轮 ${f(cycle0())} 秒短，所以不会连吃两下。`;
+  function cycle0() { return zomb.tele + zomb.dashDur + zomb.cd; }
+
+  // 小怪对比（同口径：都用各自的「一轮循环」算 DPS）
+  const mons = ['vamp', 'zomb', 'witch', 'skel'].map((id) => {
+    const m = CONFIG.monsters[id];
+    let cyc;
+    if (id === 'zomb') cyc = zomb.tele + zomb.dashDur + zomb.cd;
+    else if (id === 'vamp') cyc = m.cd + m.biteTime;
+    else if (id === 'witch') cyc = m.cd + m.castTime;
+    else cyc = m.windup + m.cdAfterCatch + (m.boneRange / m.boneSpd) * 2;
+    const dmgOut = id === 'zomb' ? zomb.dmg : m.dmg;
+    const hp = id === 'zomb' ? zomb.hp : m.hp;
+    const spd = id === 'zomb' ? zomb.spd : m.spd;
+    return { id, name: m.name, hp, spd, dmg: dmgOut, dps: dmgOut / cyc, me: id === 'zomb' };
+  });
+  bars($('monsterHp'), mons.map((m) => ({ ...m, v: m.hp })), ' 血', 0);
+  bars($('monsterSpd'), mons.map((m) => ({ ...m, v: m.spd })), ' 格/秒');
+  bars($('monsterDmg'), mons.map((m) => ({ ...m, v: m.dmg })), ' 伤害', 0);
+  bars($('monsterDps'), mons.map((m) => ({ ...m, v: m.dps })), ' 血/秒');
+
+  // 武器击杀僵尸
+  $('zombTtk').innerHTML = `<tr><th>武器</th><th class="num">单发</th><th class="num">间隔</th><th class="num">DPS</th>
+      <th class="num">L1 (${Math.round(zomb.hp * hpScale(1))} 血)</th><th class="num">L2 (${Math.round(zomb.hp * hpScale(2))})</th><th class="num">L3 (${Math.round(zomb.hp * hpScale(3))})</th></tr>`
+    + CONFIG.weaponIds.map((id) => {
+      const w = CONFIG.weapons[id];
+      const d0 = dps(id);
+      const t = (lv) => (zomb.hp * hpScale(lv)) / d0;
+      return `<tr><td>${w.name}</td><td class="num">${f(shotDmg(id), 0)}</td><td class="num">${f(interval(id))}s</td>
+        <td class="num">${f(d0)}</td><td class="num">${f(t(1))}s</td><td class="num">${f(t(2))}s</td><td class="num">${f(t(3))}s</td></tr>`;
+    }).join('');
+
+  // Boss 卡片
+  const enrageHp = boss.hp * boss.enrageAt;
+  const fu = boss.stomp.followUp;
+  // 南瓜王不吃逐关变难（Enemy 里 scaled = boss.affectedByDifficulty = false），
+  // 所以它的血量和伤害都不乘关卡倍率 —— 这里必须用 1，不能乘 atkScale(3)
+  const bossAtkScale = boss.affectedByDifficulty ? atkScale(3) : 1;
+  const hits = (dmg) => Math.ceil(pHp / (dmg * bossAtkScale));
+  $('bossCards').innerHTML = [
+    ['狂暴阈值', Math.round(enrageHp), `血（${Math.round(boss.enrageAt * 100)}%）`, false],
+    ['一阶段循环', f1(p1.loopTime), '秒 / 轮', false],
+    ['二阶段循环', f1(p2.loopTime), '秒 / 轮', false],
+    ['一阶段 DPS', f(p1.loopDps), '血/秒', false],
+    ['二阶段 DPS', f(p2.loopDps), '血/秒', false],
+    ['冲撞速度', f1(boss.charge.spd), `/ 狂暴 ${f1(boss.charge.spdEnraged)} 格/秒`, boss.charge.spd > CONFIG.base.pSpeed],
+    ['践踏→追击', fu?.enabled ? `${f1(fu.delay + fu.windup)} 秒` : '已关闭',
+      fu?.enabled ? `砸到冲脸，冲 ${f1(fu.maxDist)} 格（普通 ${f1(boss.charge.maxDist)}）` : '贴脸打法不受惩罚', !fu?.enabled],
+  ].map(([k, v, u, warn]) => `<div class="card${warn ? ' warn' : ''}"><div class="k">${k}</div><div class="v">${v} <small>${u}</small></div></div>`).join('');
+
+  // 践踏和追击的时长关系：total 比「windup + delay」短的话，这一招会被追击撑长（必需，不是 bug）
+  const need = boss.stomp.windup + (fu?.enabled ? fu.delay : 0);
+  const squeezed = fu?.enabled && boss.stomp.total < need - 0.01;
+  $('bossNotes').innerHTML =
+    `践踏：第 <b>${f1(boss.stomp.windup)}s</b> 砸地` +
+    (fu?.enabled ? `，追击在砸地后 <b>${f1(fu.delay)}s</b> 起手 → 这一招至少 ${f1(need)}s` : '') +
+    `；total 填的是 <b>${f1(boss.stomp.total)}s</b>，实际演出 <b>${f1(Math.max(boss.stomp.total, need))}s</b>。` +
+    (squeezed
+      ? `<br><span style="color:var(--red)">⚠️ total（${f1(boss.stomp.total)}s）比「windup + delay」（${f1(need)}s）短，这一招会被追击撑长到 ${f1(need)}s。想让节奏更快就减 delay 或 windup，减 total 没用。</span>`
+      : '');
+  timeline($('bossTimeline'));
+
+  // 招式 vs 玩家血量
+  $('bossHits').innerHTML = `<tr><th>招式</th><th class="num">伤害</th><th class="num">打玩家几下死</th><th class="num">前摇</th><th class="num">范围</th></tr>`
+    + [
+      ['冲撞', boss.charge.dmg, `${f1(boss.charge.windup)}s / 狂暴 ${f1(boss.charge.windupEnraged)}s`, `${f1(boss.charge.maxDist)} 格直线`],
+      ['南瓜炸弹', boss.bomb.dmg, `${f1(boss.bomb.throwTime)}s 扔 + ${f1(boss.bomb.fall)}s 落`, `${f1(boss.bomb.radius)} 格，狂暴 ${boss.bomb.count}→${boss.bomb.countEnraged} 个`],
+      ['践踏', boss.stomp.dmg, `${f1(boss.stomp.windup)}s / 狂暴 ${f1(boss.stomp.windupEnraged)}s`, `${f1(boss.stomp.radius)} 格`],
+    ].map(([n, dmg, wind, range]) => `<tr><td>${n}</td><td class="num">${dmg}</td><td class="num">${hits(dmg)} 下</td>
+        <td class="num">${wind}</td><td class="num">${range}</td></tr>`).join('')
+    + `<tr><td colspan="5" style="color:var(--dim);font-size:12px">玩家 ${pHp} 血，挨打后 ${f1(CONFIG.base.iframe)} 秒无敌；
+        南瓜王不吃逐关变难（affectedByDifficulty = ${boss.affectedByDifficulty}），伤害不乘关卡倍率</td></tr>`;
+
+  // 武器击杀 Boss
+  $('bossTtk').innerHTML = `<tr><th>武器</th><th class="num">DPS</th><th class="num">打死 Boss</th><th class="num">其中狂暴阶段</th></tr>`
+    + CONFIG.weaponIds.map((id) => {
+      const d0 = dps(id);
+      return `<tr><td>${CONFIG.weapons[id].name}</td><td class="num">${f(d0)}</td>
+        <td class="num">${f(boss.hp / d0)}s</td><td class="num">${f(enrageHp / d0)}s</td></tr>`;
+    }).join('')
+    + `<tr><td colspan="4" style="color:var(--dim);font-size:12px">不吃逐关变难（boss.affectedByDifficulty = ${boss.affectedByDifficulty}），所以血量固定 ${boss.hp}</td></tr>`;
+}
+
+// ---------- 导出 ----------
+/** 递归找出和文件里不一样的值，只返回改动过的字段（嵌套结构跟着保留） */
+function changedOnly(obj, file) {
+  const out = {};
+  for (const k of Object.keys(obj)) {
+    if (obj[k] && typeof obj[k] === 'object') {
+      const sub = changedOnly(obj[k], file[k] || {});
+      if (Object.keys(sub).length) out[k] = sub;
+    } else if (obj[k] !== file[k]) out[k] = obj[k];
+  }
+  return out;
+}
+
+/**
+ * 生成和数值测试机同格式的导入码：PT1: + base64url(UTF-8 JSON)。
+ * 解码和合并都在 config/tuner.js（parseTunerText / applyTuner），所以这里必须严格照那个格式来。
+ * 只带改动过的字段：以后改 config 里的默认值不会被这份导入码绑住。
+ */
+function buildCode() {
+  const payload = {};
+  const z = changedOnly(zomb, FILE.zomb);
+  const b = changedOnly(boss, FILE.boss);
+  if (Object.keys(z).length) payload.monsters = { zomb: z };
+  if (Object.keys(b).length) payload.boss = b;
+  if (!Object.keys(payload).length) return null;
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  for (const byte of bytes) bin += String.fromCharCode(byte);
+  return 'PT1:' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function exportText() {
+  const diff = (obj, file, path) => {
+    const out = [];
+    for (const k of Object.keys(obj)) {
+      if (typeof obj[k] === 'object') out.push(...diff(obj[k], file[k], path + k + '.'));
+      else if (obj[k] !== file[k]) out.push({ path: path + k, from: file[k], to: obj[k] });
+    }
+    return out;
+  };
+  const z = diff(zomb, FILE.zomb, 'monsters.zomb.'), b = diff(boss, FILE.boss, 'boss.');
+  if (!z.length && !b.length) return '（还没改任何数值）';
+  const lines = [];
+  if (z.length) {
+    lines.push('// monsters.js —— zomb 那一行改成：');
+    const merged = clone(CONFIG.monsters.zomb);
+    Object.assign(merged, zomb);
+    lines.push(`  zomb: ${JSON.stringify(merged).replace(/"([a-zA-Z]+)":/g, '$1: ').replace(/,/g, ', ')},`);
+    lines.push('');
+    lines.push('// 改动：' + z.map((c) => `${c.path} ${c.from} → ${c.to}`).join('，'));
+  }
+  if (b.length) {
+    if (lines.length) lines.push('');
+    lines.push('// boss.js —— 只改这些字段：');
+    for (const c of b) lines.push(`  ${c.path.replace(/^boss\./, '').padEnd(22)} ${String(c.from).padStart(7)}  →  ${c.to}`);
+  }
+  return lines.join('\n');
+}
+
+// ---------- 启动 ----------
+$('enhPct').textContent = CONFIG.drops.enhPct;
+$('pHp').textContent = playerHp();
+$('pSpd').textContent = f1(CONFIG.base.pSpeed);
+$('iframe').textContent = f1(CONFIG.base.iframe);
+buildFields($('zombFields'), zomb, RANGES.zomb, 'z');
+for (const g of ['charge', 'bomb', 'stomp']) {
+  const h = document.createElement('h3');
+  h.textContent = { charge: '冲撞', bomb: '南瓜炸弹', stomp: '践踏' }[g];
+  $('bossFields').appendChild(h);
+  const wrap = document.createElement('div');
+  $('bossFields').appendChild(wrap);
+  buildFields(wrap, boss[g], RANGES[g], g);
+  // 践踏后面挂的追击冲撞（打贴脸用），带开关。
+  // 注意 buildFields 会先清空自己的容器，所以开关要单独放一个容器，不然会被清掉。
+  if (g === 'stomp' && boss[g].followUp) {
+    const h2 = document.createElement('h3');
+    h2.textContent = '└ 践踏之后的追击冲撞（惩罚贴脸）';
+    $('bossFields').appendChild(h2);
+    const wOn = document.createElement('div');
+    $('bossFields').appendChild(wOn);
+    buildCheck(wOn, boss[g].followUp, 'enabled', '启用');
+    const w2 = document.createElement('div');
+    $('bossFields').appendChild(w2);
+    buildFields(w2, boss[g].followUp, RANGES.followUp, 'followUp');
+  }
+}
+const h = document.createElement('h3');
+h.textContent = '间隔与移动';
+$('bossFields').appendChild(h);
+const wrap = document.createElement('div');
+$('bossFields').appendChild(wrap);
+buildFields(wrap, boss, RANGES.boss, 'b');
+
+$('enh').addEventListener('change', render);
+$('reset').addEventListener('click', () => {
+  Object.assign(zomb, clone(FILE.zomb));
+  Object.assign(boss, clone(FILE.boss));
+  for (const g of ['charge', 'bomb', 'stomp']) Object.assign(boss[g], clone(FILE.boss[g]));
+  location.reload();
+});
+$('export').addEventListener('click', () => { $('out').textContent = exportText(); });
+$('code').addEventListener('click', () => {
+  const code = buildCode();
+  $('copyLink').style.display = code ? '' : 'none';
+  $('copyCode').style.display = code ? '' : 'none';
+  if (!code) { $('out').textContent = '（还没改任何数值）'; return; }
+  const share = `${location.origin}/#${code}`;
+  const changed = {
+    ...(Object.keys(changedOnly(zomb, FILE.zomb)).length ? { monsters: { zomb: changedOnly(zomb, FILE.zomb) } } : {}),
+    ...(Object.keys(changedOnly(boss, FILE.boss)).length ? { boss: changedOnly(boss, FILE.boss) } : {}),
+  };
+  $('out').textContent =
+    `【最省事】不用改任何文件：\n` +
+    `  1. 点上面的「② 复制分享链接」\n` +
+    `  2. 粘到浏览器地址栏，回车 —— 页面会自动重载，数值立刻生效\n\n` +
+    `${share}\n\n` +
+    `【想存进项目里】粘到 src/config/tuner-paste.js 的反引号里，然后：\n` +
+    `  ⚠️ 一定要按 Ctrl+S 保存（只在编辑器里改、不保存，游戏是读不到的）\n` +
+    `  ⚠️ 保存后回游戏按 F5 刷新（配置只在启动时读一次）\n\n` +
+    `export const TUNER_TEXT = \`\n${code}\n\`;\n\n` +
+    `这次带上的改动：\n${JSON.stringify(changed, null, 1)}`;
+  $('out').dataset.code = code;
+  $('out').dataset.share = share;
+});
+const copyIt = async (btn, text, done) => {
+  try { await navigator.clipboard.writeText(text); btn.textContent = done; }
+  catch (e) { btn.textContent = '复制失败：手动选中下面的文字'; }
+  setTimeout(() => { btn.textContent = btn.dataset.label; }, 1800);
+};
+for (const [id, label] of [['copyLink', '② 复制分享链接（最省事，不用改文件）'], ['copyCode', '复制导入码（想存进项目再用）']]) {
+  const b = $(id);
+  b.dataset.label = label;
+  b.addEventListener('click', () => copyIt(b, id === 'copyLink' ? ($('out').dataset.share || '') : ($('out').dataset.code || ''), id === 'copyLink' ? '已复制链接，粘到地址栏就行' : '已复制导入码'));
+}
+render();
+</script>
+</body>
+</html>

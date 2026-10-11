@@ -23,6 +23,23 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
 
+// 数一下走路脚步声：脚步是「直接接到 GainNode 上的短素材」（武器音效是先过滤波器的合成音）
+await page.addInitScript(() => {
+  window.__steps = 0;
+  const link = new WeakMap();
+  const origConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dst, ...rest) {
+    if (this instanceof AudioBufferSourceNode) link.set(this, dst);
+    return origConnect.apply(this, [dst, ...rest]);
+  };
+  const origStart = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...a) {
+    const dst = link.get(this), dur = this.buffer ? this.buffer.duration : 0;
+    if (dst instanceof GainNode && dur > 0 && dur < 0.35) window.__steps++;
+    return origStart.apply(this, a);
+  };
+});
+
 const log = (...a) => console.log('[smoke]', ...a);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, name + '.png') });
 const sleep = (ms) => page.waitForTimeout(ms);
@@ -119,9 +136,28 @@ try {
   await waitScene('Title');
   await sleep(500);
   await shot('01-title');
-  await clickGame(480, 520);
+  // 按住「开始」不放直接进房间：点按钮走 pointerdown，那一刻左键还按着，新场景不该拿它当攻击输入
+  const startP = await toPage(480, 520);
+  await page.mouse.move(startP.x, startP.y);
+  await page.mouse.down();
   await waitScene('Room');
-  await sleep(900);
+  await sleep(350);
+  const autoAtk = await evalDev(() => {
+    const w = window.__dev.ctx()?.player?.weapon;
+    return w ? { swung: !!w.chain, cd: Number((w.cd ?? 0).toFixed(3)) } : null;
+  });
+  check(autoAtk && !autoAtk.swung && autoAtk.cd <= 0, `进房间时左键还按着也不会自动攻击（swung ${autoAtk?.swung}，cd ${autoAtk?.cd}）`);
+  await sleep(400); // 一直按着也不该出手
+  const stillHeld = await evalDev(() => !!window.__dev.ctx()?.player?.weapon?.chain);
+  check(!stillHeld, '一直按住不放也不会自动出手');
+  await page.mouse.up();
+  await sleep(100);
+  await page.mouse.down(); // 松开后重新按下：正常攻击
+  await sleep(250);
+  const manualAtk = await evalDev(() => !!window.__dev.ctx()?.player?.weapon?.chain);
+  check(manualAtk, '松开后重新按下能正常出手');
+  await page.mouse.up();
+  await sleep(700);
   await shot('02-room1');
   const anims = await evalDev(() => window.__dev.anims());
   log('清单里的动画：', anims.length ? anims.join(', ') : '（无，全部单图 + 弹跳）');
@@ -157,6 +193,9 @@ try {
   check(!idle.playing && idleOk, `站着不动时停在站立帧（朝向 ${idle.dir}，贴图 ${idle.texture}）`);
   const s1 = await state();
   check(Math.hypot(s1.p.x - s0.p.x, s1.p.y - s0.p.y) > 60, `WASD 移动：(${s0.p.x | 0},${s0.p.y | 0}) → (${s1.p.x | 0},${s1.p.y | 0})`);
+  // 上面走了大约 1 秒，脚步声应该响过几次（没声音说明落脚事件或素材加载断了）
+  const steps = await evalDev(() => window.__steps);
+  check(steps > 0, `走路有脚步声（这一秒响了 ${steps} 声）`);
   await shot('03-moved');
 
   // 3. 打怪

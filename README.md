@@ -30,17 +30,40 @@ WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格
 | 参数 | 作用 |
 |---|---|
 | `?level=2` | 直接从第 2 关第 1 间开始（1～3） |
-| `?boss=1` | 直接进 Boss 房 |
+| `?boss=1` | 直接进 Boss 房（南瓜王满血） |
+| `?boss=15` | 进 Boss 房，而且南瓜王只剩 15% 血 → **直接看二阶段**，不用先打掉 80% |
 | `?god=1` | 不掉血 |
 | `?debug=1` | 显示碰撞框 |
 
-可以组合，例如 http://localhost:5173/?boss=1&god=1 。
+可以组合，例如 http://localhost:5173/?boss=15&god=1 就是「满状态围观狂暴南瓜王」。
 
-浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜，`__dev.goto('treasure')` 直接进一间宝箱房（还有 combat / elite / slots / guard / boss），`__dev.midnight()` 把午夜时钟拨到最后 1 秒，`__dev.perk('jack')` 拿一张行为卡。
+浏览器控制台（F12）里有 `__dev`：`__dev.killAll()` 清掉当前房间的怪，`__dev.give('axe')` 拿一把武器，`__dev.run.addPumpkins(20)` 加南瓜，`__dev.goto('treasure')` 直接进一间宝箱房（还有 combat / elite / slots / guard / boss），`__dev.midnight()` 把午夜时钟拨到最后 1 秒，`__dev.perk('jack')` 拿一张行为卡，`__dev.tuner()` 看数值导入生效没有，`__dev.stepsMix(0.1)` / `__dev.slotMix(0.3)` 边听边调脚步声、老虎机音效的音量。
+
+**专门测南瓜王的**（不用打三关）：
+
+| 命令 | 作用 |
+|---|---|
+| `__dev.boss()` | 从任何画面跳进 Boss 房，武器和血量保留 |
+| `__dev.bossHp(15)` | 南瓜王血量设成 15%（低于 20% 自动进狂暴） |
+| `__dev.bossAttack('bomb')` | 强制它出某一招：`charge` 冲撞 / `bomb` 扔南瓜 / `stomp` 践踏 |
+| `__dev.restart()` | 重开当前房间（死了、通关了都能一键再来；死了的话血回满） |
 
 ## 调数值
 
-数值都在 `src/config/`。用[数值测试机](https://pumpkin-tuner.pages.dev)调好后，点「导出数值文本」，把整段粘贴到 `src/config/tuner-paste.js` 的反引号里，保存后刷新游戏就生效。
+数值都在 `src/config/`，有两条导入路径：
+
+**A. 网页测试机**（僵尸 / 吸血鬼 / 女巫 / 武器 / 掉落 / 卡牌）：用[数值测试机](https://pumpkin-tuner.pages.dev)调好后点「导出数值文本」，把整段（含最后一行的 `PT1:...`）粘贴到 `src/config/tuner-paste.js` 的反引号里，保存后刷新游戏。不想动文件就把 `#PT1:...` 接到游戏网址后面（`http://localhost:5173/#PT1:xxxx`），只对这次打开有效。
+
+**B. 本地可视化页**（僵尸 / 南瓜王）：`npm run dev` 之后打开 <http://localhost:5173/tuner.html>，拖滑块直接看推导值（冲刺距离、一轮用时、理论 DPS、各武器击杀耗时、Boss 两阶段出招循环甘特图……）。
+定好数之后两种拿走方式：
+- 点「生成导入码」→ 粘到 `tuner-paste.js`（和 A 同一条路，可复制分享链接）；
+- 点「生成可粘贴的代码片段」→ 直接替换 `monsters.js` 里的 `zomb:` 那行，或按列出的清单改 `boss.js`。
+
+⚠️ 优先级是 **配置文件默认值 → `tuner-paste.js` 的导入码 → 网址 `#PT1:`**，后面的盖前面的。
+所以 `tuner-paste.js` 里留着导入码时，它会盖掉你在 `monsters.js` 里手改的 zomb/vamp/witch；南瓜王不在网页测试机的字段表里，只有 B 生成的导入码能带上 `boss`。
+导入生效的话，标题画面左下角会显示 `Tuner values loaded (N changes)`，控制台也会打印 `[tuner] 从…导入测试机数值，改动 N 项`。
+
+音效手感的数值在 `src/config/audio.js`：脚步声的音量（`steps.volume`，改 0 就静音）、快慢（`steps.baseRate`，原始素材偏慢，默认加快到 1.3 倍）和随机浮动；老虎机抽奖音效的音量在 `slot.volume`。两个都能在浏览器控制台里边听边调：`__dev.stepsMix(0.05)` / `__dev.slotMix(0.3)`，满意了再把数填回 `src/config/audio.js`。
 
 ## 打包
 
@@ -54,3 +77,10 @@ npm run smoke    # 自动玩一遍主流程并截图（第一次要先 npx playw
 - 模块分工、接口、事件、坐标约定：`docs/接口约定.md`
 - 各模块的任务说明：`docs/子agent任务卡.md`
 - 游戏素材已经处理好放在 `public/assets/`，直接能玩。`npm run assets` 需要本仓库外的原始素材目录（`../../03-素材/`），只有主开发机器上能跑。
+- 走路脚步声：`assets-src/audio/` 里的 5 个单步是从一段森林脚步 foley 录音里自动切出来的（`node tools/build-steps.mjs --src <原始 wav>`），
+  经过 `npm run assets -- --only-sounds` 同步到 `public/assets/`。游戏里什么时候响由走路动画的落脚帧决定（`src/core/actor-view.js`），
+  多快由移速决定（`src/core/steps.js`），所以走路快，脚步又密又脆。
+- 结算界面的老虎机音效是合成的，不用素材文件（`src/ui/slot-sfx.js`）：拉杆棘轮、转动的咔哒（卷轴停下就变稀）、三次停下、
+  中奖上行三音、三个一样的号角、没中的泄气声。改动后在控制台用 `__dev.slotMix()` 试音量最省事。
+- 数值可视化页面 `tuner.html`（只在 `npm run dev` 里能打开，`npm run build` 不会把它打进包里）：僵尸和小怪横向对比、
+  僵尸的各武器击杀耗时、南瓜王两阶段的出招循环甘特图、招式伤害 vs 玩家血量。推导公式和 `core/run-state.js`、`core/combat.js` 一致。

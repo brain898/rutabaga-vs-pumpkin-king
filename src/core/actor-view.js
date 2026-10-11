@@ -54,6 +54,10 @@ export class ActorView {
     this.jv = 0;
     this.stepIdx = null;
     this.dust = !!o.dust;
+    /** 落脚回调：走路时每落一步调一次 onStep(走路动画的播放倍率)，主角用它放脚步声 */
+    this.onStep = null;
+    /** 上一次回调时走到的「第几步」（走路相位），null = 没在走路，下一次动起来先算一步 */
+    this.lastStep = null;
   }
 
   /** 换立绘（例如南瓜王进二阶段），走路动画跟着换 */
@@ -113,6 +117,7 @@ export class ActorView {
       if (a.isPlaying) a.stop();
       this.walkU = null;
       this.walkInfo = null;
+      this.lastStep = null;
       const f = Math.min(this.rollFrame, animInfo(rollKey).frames - 1);
       if (this.sprite.texture.key !== rollKey || this.sprite.frame.name !== f) this.sprite.setTexture(rollKey, f);
     } else if (atkKey) {
@@ -121,6 +126,7 @@ export class ActorView {
       if (a.isPlaying) a.stop();
       this.walkU = null;
       this.walkInfo = null;
+      this.lastStep = null;
       const f = Math.min(this.attackFrame, animInfo(atkKey).frames - 1);
       if (this.sprite.texture.key !== atkKey || this.sprite.frame.name !== f) this.sprite.setTexture(atkKey, f);
     } else if (s.moving && walkKey) {
@@ -145,6 +151,8 @@ export class ActorView {
         if (this.dust && A.dust) this.puff(x, y);
       }
       this.stepIdx = step;
+      // 落脚声（同学的脚步声）：和上面的果冻、扬土用同一个相位，声音和画面在同一刻
+      this.emitStep((this.walkU - info.liftFrame) / (n / 2), rate);
       // 叠加和帧同步的起伏（抬脚最高的帧最高、落地帧最低）、落地压扁、左右摇摆，让帧与帧之间也在动。
       // 强度见 CONFIG.anim.overlay（8 帧动画本身画了起伏，默认不叠加）
       const amp = A.overlayBy?.[this.baseKey] ?? A.overlay[n] ?? (n > 4 ? 0 : 1);
@@ -154,12 +162,14 @@ export class ActorView {
       sx = 1 + WALK_SQUASH * 0.6 * amp * (1 - lift);
       rot = WALK_SWAY * amp * Math.cos((2 * Math.PI * (this.walkU - 0.5 - info.liftFrame)) / n) * this.facing;
     } else if (s.moving) {
-      // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆
+      // 没有走路动画：上下弹跳，落地时压扁一点，轻微摇摆。弹跳一次算落一步
       const h = Math.abs(Math.sin(this.t * Math.PI * 4));
       oy = -h * this.canvasPx * 0.07;
       sy = 0.94 + 0.08 * h;
       sx = 1.04 - 0.05 * h;
       rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
+      const rate = s.speed ? Phaser.Math.Clamp(s.speed / CONFIG.anim.refSpeed, CONFIG.anim.rateMin, CONFIG.anim.rateMax) : 1;
+      this.emitStep(this.t * 4, rate);
     } else {
       this.stepIdx = null;
       const idleAnimated = this.showIdle(walkKey);
@@ -210,6 +220,17 @@ export class ActorView {
     return { x: s.x + lx * c - ly * sn, y: s.y + lx * sn + ly * c };
   }
 
+  /**
+   * 落脚回调：相位每跨过一整步就调一次 onStep(走路动画的播放倍率)。
+   * 刚起步（lastStep 为 null）时第一帧就算一步，不然按下方向键要等半拍才有声音。
+   */
+  emitStep(phase, rate) {
+    const step = Math.floor(phase);
+    if (this.lastStep === step) return;
+    this.lastStep = step;
+    this.onStep?.(rate);
+  }
+
   /** 按朝向向量选方向：明显横着走用侧面，明显竖着走用正面/背面，斜着走保持当前方向（避免来回闪） */
   updateDir(dx, dy) {
     if (!dx && !dy) return;
@@ -223,6 +244,7 @@ export class ActorView {
     const a = this.sprite.anims;
     this.walkU = null;
     this.walkInfo = null;
+    this.lastStep = null;   // 停下再走，第一步重新算
     const idle = this.dir === 'down' ? idleAnim(this.baseKey) : null;
     if (idle) {
       if (a.currentAnim?.key !== idle || !a.isPlaying) { this.sprite.play(idle); a.timeScale = 1; }

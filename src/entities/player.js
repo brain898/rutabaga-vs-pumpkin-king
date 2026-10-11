@@ -11,6 +11,7 @@ import { tex, imageInfo, rollAnim } from '../core/assets.js';
 import { playFx } from '../core/fx-anim.js';
 import { createWeapon } from '../core/registry.js';
 import { damageNumber, shake, hurtArc } from '../core/fx.js';
+import { playStep, warmSteps } from '../core/steps.js';
 
 /** 攻击后多少秒内身体保持朝向攻击方向 */
 const AIM_FACE_HOLD = 0.4;
@@ -64,6 +65,11 @@ export class Player {
     this.kbVx = 0;
     this.kbVy = 0;
     this.secondaryQueued = false;
+    /**
+     * 左键必须「松开过」之后才算攻击输入。进房间多半是点上一屏的按钮进来的（标题的开始、结算的 Continue、
+     * GAME OVER 的返回），点按钮走的是 pointerdown，那一刻左键还按着；直接读左键状态新场景第一帧就会挥一刀。
+     */
+    this.attackArmed = false;
     scene.input.mouse?.disableContextMenu();
     scene.input.on('pointerdown', (p) => { if (p.rightButtonDown()) this.secondaryQueued = true; });
     scene.input.on('wheel', (p, objs, dx, dy) => { if (!this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
@@ -73,6 +79,10 @@ export class Player {
     // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
     this.dodgeQueued = false;
     this.keys.SPACE.on('down', () => { this.dodgeQueued = true; });
+
+    // 走路脚步声：落脚由走路动画的相位决定（view 每落一步回调一次），这里只管发声
+    this.view.onStep = (walkRate) => playStep(walkRate);
+    warmSteps();
 
     // 武器栏：每栏一个武器实例，换武器时重建
     this.weapons = [];
@@ -131,7 +141,10 @@ export class Player {
     if (this.kbT > 0) { this.kbT -= dt; this.body.body.setVelocity(this.kbVx, this.kbVy); }
     else this.body.body.setVelocity(mx * spd, my * spd);
 
-    const attacking = p.leftButtonDown() && p.isDown;
+    // 攻击：左键按住就连续出手，但进场景时那次「按着不放」（上一屏点按钮的那一下）不算，要先松开一次
+    const down = p.leftButtonDown() && p.isDown;
+    if (!down) this.attackArmed = true;
+    const attacking = down && this.attackArmed;
     const w = this.weapon;
     if (w) w.update(dt, { aim: this.aim, attack: attacking, secondary: this.secondaryQueued });
     if (attacking || this.secondaryQueued) this.aimFaceT = AIM_FACE_HOLD;

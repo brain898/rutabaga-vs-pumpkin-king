@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T06:29:52.363Z",
+  "generated": "2026-10-11T06:46:35.036Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -879,6 +879,33 @@
       "frameHeight": 256,
       "frames": 4,
       "fps": 12
+    }
+  },
+  "audio": {
+    "step_dirt_0": {
+      "url": "assets/step_dirt_0.wav",
+      "kind": "step",
+      "dur": 0.17
+    },
+    "step_dirt_1": {
+      "url": "assets/step_dirt_1.wav",
+      "kind": "step",
+      "dur": 0.26
+    },
+    "step_dirt_2": {
+      "url": "assets/step_dirt_2.wav",
+      "kind": "step",
+      "dur": 0.17
+    },
+    "step_dirt_3": {
+      "url": "assets/step_dirt_3.wav",
+      "kind": "step",
+      "dur": 0.17
+    },
+    "step_dirt_4": {
+      "url": "assets/step_dirt_4.wav",
+      "kind": "step",
+      "dur": 0.17
     }
   }
 }

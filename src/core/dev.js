@@ -1,5 +1,5 @@
 // 调试开关（网址参数），给开发和子 agent 验收用，正式游玩不影响。
-//   ?level=2  直接从第 2 关开始；?boss=1 直接进 Boss 房
+//   ?level=2  直接从第 2 关开始；?boss=1 直接进 Boss 房（?boss=15 进去时南瓜王只剩 15% 血，见下面）
 //   ?god=1    主角不掉血
 //   ?debug=1  显示物理碰撞框
 // 浏览器控制台里可以用 window.__dev：
@@ -11,22 +11,60 @@
 //   __dev.goto('treasure')     直接进一间指定类型的房间（combat / elite / treasure / slots / guard / boss）
 //   __dev.midnight()           把午夜时钟拨到还差 1 秒
 //   __dev.perk('jack')         直接拿一张行为卡
+//   __dev.stepsMix(0.1)        实时改脚步声的音量（试混音用，刷新后恢复 config/audio.js 的值）
+//   __dev.slotMix(0.3)         实时改老虎机音效的音量（同上）
+//   __dev.tuner()              看 tuner-paste.js 的导入到底生效了没有、哪些字段没生效
 //   __dev.run / __dev.ctx() / __dev.CONFIG  看本局状态、房间上下文、数值
-import { CONFIG, cells } from '../config/index.js';
+//
+// 测南瓜王不用打三关，用这几个后门：
+//   网址 ?boss=1 或 ?boss=100   直接进 Boss 房、南瓜王满血；?boss=15 进去时只剩 15% 血，直接看二阶段
+//   __dev.boss()               从任何画面跳进 Boss 房（保留当前的武器和血量）
+//   __dev.bossHp(15)           把南瓜王血量设成 15%（低于 20% 会自动进狂暴）
+//   __dev.bossAttack('bomb')   强制它出某一招：charge 冲撞 / bomb 扔南瓜 / stomp 践踏
+//   __dev.restart()            重开当前房间（死了、通关了都能一键再来）
+import { CONFIG, cells, TUNER_STATUS } from '../config/index.js';
 import { run } from './run-state.js';
+import { bus, EV } from './events.js';
 import { animKeys } from './assets.js';
 import { spawnEnemy } from './registry.js';
 import { makeNode } from './route.js';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
+/**
+ * ?boss=<百分比>：直接进 Boss 房，并按百分比给南瓜王设初始血量（低于 20 直接是二阶段）。
+ * ?boss=1 沿用旧含义「进 Boss 房」，按满血算（1% 血没有测试意义）；旧的 ?room=9 也算满血进 Boss 房。
+ */
+const bossArg = parseInt(q.get('boss'), 10);
+const bossPct = q.has('boss') ? (bossArg > 1 ? Math.min(100, bossArg) : 100) : q.get('room') === '9' ? 100 : 0;
+
 export const DEV = {
   // ?level=2 从第 2 关第 1 间开始；?boss=1 直接进 Boss 房（旧的 ?room=9 也算 Boss 房，?room=4～8 换算成关）
   level: q.has('level') ? Math.max(1, Math.min(3, parseInt(q.get('level'), 10) || 1)) : q.has('room') ? Math.min(3, Math.ceil((parseInt(q.get('room'), 10) || 1) / 3)) : 0,
-  boss: q.get('boss') === '1' || q.get('room') === '9',
+  /** 0 = 不进 Boss 房；1～100 = 直接进 Boss 房，南瓜王起始血量百分比 */
+  boss: bossPct,
   god: q.get('god') === '1',
   debug: q.get('debug') === '1',
 };
+
+/**
+ * 房间建好之后调用（只对 ?boss= 生效）：把南瓜王的起始血量调成指定百分比。
+ * 低于狂暴阈值就顺手进二阶段，免得还要先打掉 80% 的血才看得到二阶段。
+ */
+export function applyDevBossHp(ctx) {
+  if (!DEV.boss) return;
+  const b = (ctx?.enemies || []).find((e) => e.type === 'king' && e.alive);
+  if (b) setBossHp(b, DEV.boss);
+}
+
+/** 设置南瓜王血量（按最大血量的百分比）；低于狂暴阈值自动进二阶段 */
+function setBossHp(b, pct) {
+  const k = Math.max(1, Math.min(100, +pct || 100)) / 100;
+  b.hp = Math.max(1, Math.round(b.maxHp * k));
+  bus.emit(EV.BOSS_HP, { hp: b.hp, maxHp: b.maxHp });
+  if (b.phase === 1 && b.hp <= b.maxHp * CONFIG.boss.enrageAt) b.enrage();
+  return `南瓜王：${b.hp} / ${b.maxHp} 血（${Math.round(k * 100)}%），阶段 ${b.phase}`;
+}
 
 export function installDev(game) {
   const roomScene = () => game.scene.getScene('Room');
@@ -67,11 +105,88 @@ export function installDev(game) {
     },
     midnight() { run.clock.t = Math.max(run.clock.t, run.clock.limit - 1); return run.clock; },
     perk(id) { run.applyCard({ perk: id, w: 0 }); return Object.keys(run.perks); },
+    /** 实时调走路脚步声的音量，边听边定：__dev.stepsMix(0.1)（下一步生效） */
+    stepsMix(volume) {
+      const s = CONFIG.audio.steps;
+      if (volume != null) s.volume = Math.max(0, +volume || 0);
+      return `脚步声音量 = ${s.volume}（下一步生效，想要的值填进 src/config/audio.js）`;
+    },
+    /** 实时调老虎机音效的音量：__dev.slotMix(0.3)（下一次抽奖生效） */
+    slotMix(volume) {
+      const s = CONFIG.audio.slot;
+      if (volume != null) s.volume = Math.max(0, +volume || 0);
+      return `老虎机音效音量 = ${s.volume}（下一次抽奖生效，想要的值填进 src/config/audio.js）`;
+    },
+    /** 数值导入自检：__dev.tuner() 一眼看出 tuner-paste.js 到底有没有生效、哪些字段没生效 */
+    tuner() {
+      const st = TUNER_STATUS;
+      const line = (k, v) => `${k}  ${v}`;
+      const report = [
+        line('来源   :', st.source || '（没用导入码，全用 config/ 里的文件值）'),
+        line('已生效 :', st.applied.length ? `${st.applied.length} 项` : '0 项'),
+        ...st.applied.map((a) => '         · ' + a),
+        line('未生效 :', st.skipped.length ? `${st.skipped.length} 项` : '0 项'),
+        ...st.skipped.map((a) => '         ! ' + a),
+        line('错误   :', st.error || '无'),
+        '',
+        `僵尸  hp ${CONFIG.monsters.zomb.hp} / dmg ${CONFIG.monsters.zomb.dmg} / dash ${CONFIG.monsters.zomb.dash} / cd ${CONFIG.monsters.zomb.cd}`,
+        `南瓜王 hp ${CONFIG.boss.hp} / 冲撞 ${CONFIG.boss.charge.dmg} / 炸弹 ${CONFIG.boss.bomb.dmg} / 践踏 ${CONFIG.boss.stomp.dmg} / 间隔 ${CONFIG.boss.gap}`,
+      ].join('\n');
+      console.log(report);
+      return st;
+    },
     give(id, enh = false) {
       let r = run.giveWeapon(id, enh);
       if (r.result === 'full') { run.replaceWeapon(1, id, enh); r = { result: 'replaced', slot: 1 }; }
       run.setActiveSlot(r.slot);
       return r;
     },
+
+    // ---------- 测南瓜王的后门 ----------
+
+    /** 当前房间里的南瓜王（没死的那只），没有就返回 null */
+    bossInRoom() {
+      return roomScene()?.ctx?.enemies.find((e) => e.type === 'king' && e.alive) || null;
+    },
+
+    /** 从任何画面直接跳进 Boss 房（最后一关的最后一间），武器和血量都保留：__dev.boss() */
+    boss() {
+      const level = CONFIG.levels.length;
+      run.enterNode(makeNode(level, CONFIG.levels[level - 1].length - 1, 'boss'), 'bottom');
+      enterRoom();
+      return '进 Boss 房';
+    },
+
+    /** 设置南瓜王血量百分比，低于 20% 自动进二阶段：__dev.bossHp(15) */
+    bossHp(pct = 20) {
+      const b = this.bossInRoom();
+      if (!b) return '当前房间里没有南瓜王，先 __dev.boss()';
+      return setBossHp(b, pct);
+    },
+
+    /** 强制南瓜王出某一招，方便单独调每一招：__dev.bossAttack('charge' | 'bomb' | 'stomp') */
+    bossAttack(name = 'charge') {
+      const b = this.bossInRoom();
+      if (!b) return '当前房间里没有南瓜王，先 __dev.boss()';
+      const fn = { charge: 'startCharge', bomb: 'startBomb', stomp: 'startStomp' }[name];
+      if (!fn) return '只能填 charge（冲撞）/ bomb（扔南瓜）/ stomp（践踏）';
+      b.clearPose();
+      for (const w of b.warns.slice()) b.removeWarn(w);   // 清掉上一招没消散的预警，不然会叠在一起
+      b[fn]();
+      return `强制出招：${name}（第 ${b.phase} 阶段）`;
+    },
+
+    /** 重开当前房间，死了 / 通关了都能一键再来：__dev.restart()（死了的话血回满） */
+    restart() {
+      if (run.hp <= 0) run.hp = run.maxHp();
+      enterRoom();
+      return `重开当前房间（第 ${run.node.level} 关，${run.node.type}）`;
+    },
   };
+
+  /** 停掉别的画面（GAME OVER、VICTORY、标题），重新进 Room，按 run.node 搭房间 */
+  function enterRoom() {
+    for (const s of game.scene.getScenes(true)) if (s.scene.key !== 'Room') game.scene.stop(s.scene.key);
+    game.scene.start('Room');
+  }
 }
