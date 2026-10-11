@@ -10,6 +10,8 @@ import { CONFIG, cells } from '../config/index.js';
 import { bus, EV } from '../core/events.js';
 import { Enemy } from '../entities/enemy.js';
 import { DEPTH } from '../core/actor-view.js';
+import { poseAnim } from '../core/assets.js';
+import { playFx } from '../core/fx-anim.js';
 import { telegraphLine, telegraphCircle, burst, shake, hitstop, floatText } from '../core/fx.js';
 import { PumpkinBomb } from './bomb.js';
 import { bossSfx } from './sfx.js';
@@ -55,6 +57,33 @@ export class PumpkinKing extends Enemy {
   }
 
   onSpawned() { this.enterGap(this.cfg.firstDelay); }
+
+  /** 只选招式姿势，不参与计时、移动或伤害判定；每帧由 Enemy.update 在 think 之后调用。 */
+  tickPose() {
+    let move = null, frame = 0;
+    switch (this.state) {
+      case 'chargeWind': move = 'charge'; break;
+      case 'chargeGo': move = 'charge'; frame = 1; break;
+      case 'stun': move = 'charge'; frame = this.t <= 0.18 ? 3 : 2; break;
+      case 'recover': move = 'charge'; frame = 3; break;
+      case 'bomb':
+        move = 'bomb';
+        frame = Phaser.Math.Clamp(Math.floor((1 - this.t / Math.max(0.001, this.cfg.bomb.throwTime)) * 4), 0, 3);
+        break;
+      case 'stomp': {
+        move = 'stomp';
+        if (!this.stompHit) frame = this.stopT < this.stompWind - this.stompAir ? 0 : 1;
+        else {
+          const recover = this.cfg.stomp.followUp?.enabled ? this.cfg.stomp.followUp.delay ?? 0.35 : Math.max(0.12, this.cfg.stomp.total - this.stompWind);
+          frame = this.stopT - this.stompWind < Math.min(0.18, recover * 0.5) ? 2 : 3;
+        }
+        break;
+      }
+      case 'roar': move = 'special'; break;
+    }
+    this.view.poseKey = move ? poseAnim(this.view.baseKey, move) : null;
+    this.view.poseFrame = this.view.poseKey ? frame : null;
+  }
 
   // ---------------------------------------------------------------- 主循环
 
@@ -136,7 +165,7 @@ export class PumpkinKing extends Enemy {
     this.stop();
     this.view.jitter = 4;
     this.view.setBaseTint(0xff7a7a);
-    this.view.squash(1.25, 0.8, 260);
+    this.view.squash(poseAnim(this.view.baseKey, 'special') ? 1.06 : 1.25, poseAnim(this.view.baseKey, 'special') ? 0.96 : 0.8, 260);
     shake(this.scene, 0.5, 450);
     burst(this.scene, this.x, this.y - this.radius, 0xb04aff, 18);
     floatText(this.scene, this.x, this.y - cells(CONFIG.display.boss.canvas) * 0.75, 'ENRAGED!', '#ff6a5a');
@@ -189,11 +218,12 @@ export class PumpkinKing extends Enemy {
     this.stop();
     this.scene.tweens.killTweensOf(this.view); // 蓄力时自己控制挤压，不让受击挤压打断
     const k = 1 - Math.max(0, this.t) / this.windup;
+    const squash = poseAnim(this.view.baseKey, 'charge') ? 0.03 : 0.08;
     this.view.setBaseTint(redTint(0.3 + 0.7 * k));
     this.view.jitter = 1 + 3 * k;
     // 往后缩一点蓄力
-    this.view.fxScaleX = 1 + 0.08 * k;
-    this.view.fxScaleY = 1 - 0.08 * k;
+    this.view.fxScaleX = 1 + squash * k;
+    this.view.fxScaleY = 1 - squash * k;
     if (this.t <= 0) {
       this.removeWarn(this.chargeWarn);
       this.chargeWarn = null;
@@ -277,7 +307,8 @@ export class PumpkinKing extends Enemy {
     this.t = c.throwTime;
     this.stop();
     this.faceX = Math.cos(this.angleToPlayer());
-    this.view.squash(0.88, 1.15, 220);
+    const drawn = !!poseAnim(this.view.baseKey, 'bomb');
+    this.view.squash(drawn ? 0.98 : 0.88, drawn ? 1.03 : 1.15, 220);
     const n = this.enraged ? c.countEnraged : c.count;
     const targets = [this.clampToRoom(p.x, p.y)];
     // 第二个及以后：预判玩家移动方向（玩家位置 + 速度 × lead 秒），离第一个太近就往外推到 spread
@@ -325,6 +356,7 @@ export class PumpkinKing extends Enemy {
 
   thinkStomp(dt) {
     const c = this.cfg.stomp, v = this.view;
+    const drawn = !!poseAnim(v.baseKey, 'stomp');
     this.stop();
     this.stopT += dt;
     const st = this.stopT, wind = this.stompWind, air = this.stompAir, crouch = wind - air;
@@ -332,8 +364,8 @@ export class PumpkinKing extends Enemy {
     if (st < crouch) {
       // 下蹲蓄力：越来越扁、越来越红、抖动
       const k = st / crouch;
-      v.fxScaleX = 1 + 0.14 * k;
-      v.fxScaleY = 1 - 0.2 * k;
+      v.fxScaleX = 1 + (drawn ? 0.03 : 0.14) * k;
+      v.fxScaleY = 1 - (drawn ? 0.04 : 0.2) * k;
       v.fxOffY = 0;
       v.jitter = 1 + 3 * k;
       v.setBaseTint(redTint(0.3 + 0.7 * k));
@@ -342,8 +374,8 @@ export class PumpkinKing extends Enemy {
       const a = (st - crouch) / air;
       const h = a < 0.65 ? Math.sin((a / 0.65) * Math.PI * 0.5) : 1 - ((a - 0.65) / 0.35) ** 2;
       v.fxOffY = -cells(1.4) * h;
-      v.fxScaleX = 0.88;
-      v.fxScaleY = 1.15;
+      v.fxScaleX = drawn ? 0.98 : 0.88;
+      v.fxScaleY = drawn ? 1.02 : 1.15;
       v.jitter = 0;
       // 砸下前圈外再亮一道白边，提醒马上判定
       if (!this.stompBlink) this.stompBlink = this.addWarn(this.blinkRing(this.stompX, this.stompY, cells(c.radius)));
@@ -384,15 +416,20 @@ export class PumpkinKing extends Enemy {
     v.fxOffY = 0;
     v.jitter = 0;
     v.setBaseTint(null);
-    v.squash(1.35, 0.7, 320);
+    const drawn = !!poseAnim(v.baseKey, 'stomp');
+    v.squash(drawn ? 1.06 : 1.35, drawn ? 0.95 : 0.7, 320);
     const R = cells(c.radius), x = this.x, y = this.y;
     if (!p.dead && Math.hypot(p.x - x, p.y - y) - p.radius <= R) p.hurt(this.dmg(c.dmg), x, y);
     shake(scene, 0.8, 380);
     hitstop(scene, 0.06);
-    const flash = scene.add.circle(x, y, R, 0xe83c3c, 0.4).setDepth(DEPTH.obstacleLow + 2);
-    scene.tweens.add({ targets: flash, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
-    const ring = scene.add.circle(x, y, R * 0.4).setStrokeStyle(6, 0xf3e9dc).setDepth(DEPTH.obstacleLow + 2);
-    scene.tweens.add({ targets: ring, radius: R, alpha: 0, duration: 340, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    // 图中的圆环占格子约 80%，按这个比例使最大冲击波宽度对应伤害直径。
+    const wave = playFx(scene, 'fx_shockwave', x, y, R * 2 / 0.8, { depth: DEPTH.obstacleLow + 2 });
+    if (!wave) {
+      const flash = scene.add.circle(x, y, R, 0xe83c3c, 0.4).setDepth(DEPTH.obstacleLow + 2);
+      scene.tweens.add({ targets: flash, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+      const ring = scene.add.circle(x, y, R * 0.4).setStrokeStyle(6, 0xf3e9dc).setDepth(DEPTH.obstacleLow + 2);
+      scene.tweens.add({ targets: ring, radius: R, alpha: 0, duration: 340, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       this.dust(x + Math.cos(a) * R * 0.6, y + this.radius * 0.8 + Math.sin(a) * R * 0.3);
@@ -430,7 +467,10 @@ export class PumpkinKing extends Enemy {
 
   /** 收起蓄力时的抖动、泛红、挤压、星星 */
   clearPose() {
+    super.clearPose();
     const v = this.view;
+    v.poseKey = null;
+    v.poseFrame = null;
     v.jitter = 0;
     v.fxOffY = 0;
     v.fxScaleX = 1;
@@ -455,14 +495,21 @@ export class PumpkinKing extends Enemy {
   deathShow() {
     const scene = this.scene, s = this.view.sprite, T = this.cfg.death.time * 1000;
     const x = this.x, y = this.y, cw = cells(CONFIG.display.boss.canvas);
+    const deathKey = poseAnim('boss_phase2', 'special');
     const corpse = scene.add.sprite(s.x, s.y, s.texture.key, s.frame.name)
       .setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth);
+    if (deathKey) {
+      corpse.setTexture(deathKey, 1).setPosition(x, y + this.radius * 0.9).setScale(this.view.baseScale);
+      scene.time.delayedCall(T * 0.22, () => corpse.active && corpse.setFrame(2));
+      scene.time.delayedCall(T * 0.44, () => corpse.active && corpse.setFrame(3));
+    }
+    const deathScaleX = corpse.scaleX, deathScaleY = corpse.scaleY;
     corpse.setTintFill(0xffffff);
-    scene.time.delayedCall(90, () => corpse.active && corpse.setTint(0xff9a7a));
+    scene.time.delayedCall(90, () => { if (corpse.active) { if (deathKey) corpse.clearTint(); else corpse.setTint(0xff9a7a); } });
     hitstop(scene, 0.15);
     shake(scene, 0.7, 420);
     bossSfx.boom(true);
-    const shakeTw = scene.tweens.add({ targets: corpse, x: s.x + 5, duration: 45, yoyo: true, repeat: -1 });
+    const shakeTw = scene.tweens.add({ targets: corpse, x: corpse.x + 5, duration: 45, yoyo: true, repeat: -1 });
     const pops = 6, popEnd = T * 0.7;
     const colors = [0xff8a1f, 0xffd36b, 0xe83c3c];
     for (let i = 0; i < pops; i++) {
@@ -473,6 +520,7 @@ export class PumpkinKing extends Enemy {
     }
     scene.time.delayedCall(popEnd, () => {
       shakeTw.stop();
+      playFx(scene, 'fx_explosion', x, y - cw * 0.2, cw * 1.25);
       burst(scene, x, y - cw * 0.2, 0xff8a1f, 26);
       burst(scene, x, y - cw * 0.3, 0xffd36b, 18);
       const flash = scene.add.circle(x, y - cw * 0.25, cw * 0.5, 0xfff2c0, 0.8).setDepth(DEPTH.hud - 30);
@@ -480,9 +528,9 @@ export class PumpkinKing extends Enemy {
       shake(scene, 1, 380);
       bossSfx.boom(true);
       if (!corpse.active) return;
-      corpse.setTintFill(0xffffff);
+      if (!deathKey) corpse.setTintFill(0xffffff);
       scene.tweens.add({
-        targets: corpse, scaleX: s.scaleX * 1.2, scaleY: s.scaleY * 1.2, alpha: 0,
+        targets: corpse, scaleX: deathScaleX * (deathKey ? 1 : 1.2), scaleY: deathScaleY * (deathKey ? 1 : 1.2), alpha: 0,
         duration: T - popEnd, ease: 'Cubic.Out', onComplete: () => corpse.destroy(),
       });
     });

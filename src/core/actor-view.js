@@ -46,6 +46,9 @@ export class ActorView {
     this.dir = 'down';
     /** 攻击帧：null = 不在攻击；0～3 = 显示攻击动画的第几帧（由武器的 pose.frame 驱动） */
     this.attackFrame = null;
+    /** Boss 招式由状态机指定贴图和帧，优先于走路、待机。 */
+    this.poseKey = null;
+    this.poseFrame = null;
     /** 绕身体中心的额外旋转（弧度），主角翻滚用 */
     this.fxRot = 0;
     /** 翻滚帧（美术 v4）：null = 不在翻滚；0～3 = 显示翻滚动画第几帧（收身、滚 A、滚 B、落地），由 player 按翻滚进度驱动 */
@@ -115,6 +118,15 @@ export class ActorView {
     const rollKey = this.rollFrame != null ? rollAnim(this.baseKey) : null;
     if (this.lying) {
       // 躺下后不动
+    } else if (this.poseKey && this.poseFrame != null && animInfo(this.poseKey)) {
+      const a = this.sprite.anims;
+      if (a.isPlaying) a.stop();
+      this.walkU = null;
+      this.walkInfo = null;
+      this.lastStep = null;
+      this.stepIdx = null;
+      const f = Phaser.Math.Clamp(this.poseFrame, 0, animInfo(this.poseKey).frames - 1);
+      if (this.sprite.texture.key !== this.poseKey || this.sprite.frame.name !== f) this.sprite.setTexture(this.poseKey, f);
     } else if (rollKey) {
       // 翻滚帧最优先：停掉别的动画，直接显示那一帧
       const a = this.sprite.anims;

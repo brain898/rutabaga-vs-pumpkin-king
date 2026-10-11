@@ -44,10 +44,16 @@ export function buildRoom(scene, info) {
 
   // ---------- 地面 ----------
   // 把地面图里栅栏内侧那块拉伸对齐到可活动范围。第二、三关的图没出时退回 ground_level1，再叠一层色调区分
-  const gi = R.groundInterior;
-  const gw = (bounds.right - bounds.left) / (gi.x1 - gi.x0), gh = (bounds.bottom - bounds.top) / (gi.y1 - gi.y0);
   const hasOwnGround = hasImage(scene, info.ground);
-  const ground = scene.add.image(bounds.left - gi.x0 * gw, bounds.top - gi.y0 * gh, tex(scene, info.ground, 'ground_level1'))
+  const groundInfo = imageInfo(hasOwnGround ? info.ground : 'ground_level1');
+  const threeSided = groundInfo?.source?.includes('three-sided');
+  const gi = (threeSided && R.groundInteriorBy?.[info.ground]) || R.groundInterior;
+  let gw = (bounds.right - bounds.left) / (gi.x1 - gi.x0);
+  const gh = threeSided ? Math.max(gw * groundInfo.h / groundInfo.w, (GAME_H - bounds.top) / (1 - gi.y0)) : (bounds.bottom - bounds.top) / (gi.y1 - gi.y0);
+  if (threeSided) gw = gh * groundInfo.w / groundInfo.h;
+  const groundX = threeSided ? (bounds.left + bounds.right - (gi.x0 + gi.x1) * gw) / 2 : bounds.left - gi.x0 * gw;
+  const groundY = bounds.top - gi.y0 * gh;
+  const ground = scene.add.image(groundX, groundY, tex(scene, info.ground, 'ground_level1'))
     .setOrigin(0, 0).setDisplaySize(gw, gh).setDepth(DEPTH.ground);
   if (!hasOwnGround && R.groundTint[info.ground] !== undefined) ground.setTint(R.groundTint[info.ground]);
 
@@ -56,7 +62,7 @@ export function buildRoom(scene, info) {
   const lights = [];
   const lampKey = hasOwnGround ? info.ground : 'ground_level1';
   for (const [u, v] of R.lamps[lampKey] || []) {
-    const lx = bounds.left + (u - gi.x0) * gw, ly = bounds.top + (v - gi.y0) * gh;
+    const lx = groundX + u * gw, ly = groundY + v * gh;
     lights.push({ x: lx, y: ly, r: cells(R.lampGlow.radius) * 1.15 });
     const glow = softGlow(scene, lx, ly, cells(R.lampGlow.radius) * 2, R.lampGlow.color, R.lampGlow.alpha).setDepth(DEPTH.ground + 1);
     scene.tweens.add({

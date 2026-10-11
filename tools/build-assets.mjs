@@ -28,7 +28,7 @@ const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg +
 // 16 帧版（10/11）：一张 4×4 里画 16 帧，第 1、5、9、13 帧是关键姿势（着地、下蹲、换脚着地、腾空）。
 // 主角16帧-测试 是第一张试验图（主角侧面）；之后主角和小怪的 16 帧图都放 16帧/，优先级最高
 // 主角攻击-v4（10/11）：主角挥砍的拖影帧版（第 2 帧换成拖影姿势），同名覆盖 主角8帧-v2 的攻击图
-const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧'];
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧', '南瓜王'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -98,8 +98,8 @@ const SHEETS = [
 // 地面：优先用去掉内侧装饰的 clean 版。
 const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
-  { key: 'ground_level2', files: ['ground_level2.png'], width: 1536, height: 1024 },
-  { key: 'ground_level3', files: ['ground_level3.png'], width: 1536, height: 1024 },
+  { key: 'ground_level2', files: ['ground_level2-three-sided-v3.png', 'ground_level2.png'], width: 1536, height: 1024 },
+  { key: 'ground_level3', files: ['ground_level3-three-sided-v3.png', 'ground_level3.png'], width: 1536, height: 1024 },
 ];
 
 // 特效帧动画（美术 v4）：03-素材/1010-逐帧动画/特效/<key>_sheet.png，按格子切（正方形 2×2、横版 4×2），
@@ -109,6 +109,7 @@ const FX = {
   fx_hit: { size: 192, fps: 24 },
   fx_dust: { size: 160, fps: 14 },
   fx_smash: { size: 256, fps: 12 },
+  fx_shockwave: { size: 640, fps: 12 },
   // 武器个性（10/11）：拖尾图统一画成凸面朝右，游戏里按攻击方向旋转；裂纹是扁椭圆，落在地上
   fx_slash_sword: { size: 256, fps: 24 },
   fx_slash_axe: { size: 256, fps: 22 },
@@ -148,6 +149,16 @@ function headSize(img) {
 // 按南瓜头对齐之后再乘的修正：骷髅出招图的四肢画得比走路图长一截，头一样大时整个身体显得大一圈
 const ATTACK_HEAD_FIX = { enemy_skeleton: 0.9 };
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+
+// 裂纹会把 Boss 身体切成很多块，量全身橙色面积，避免只量最大连通块造成突然放大。
+function bossBodySize(img) {
+  let area = 0;
+  for (let i = 0; i < img.data.length; i += 4) {
+    const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
+    if (a > 128 && r > 160 && g > 45 && g < 210 && b < 110 && r - g > 40) area++;
+  }
+  return Math.sqrt(area);
+}
 
 const ANIM_FPS_PER_FRAME = 1.5; // 清单里写的参考帧率；游戏实际帧率以 src/config/anim.js 为准
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
@@ -684,7 +695,7 @@ async function processAnims() {
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
   // 文件名 → 完整路径；覆盖子文件夹里的同名文件替换掉动画目录本身的
-  const isSheet = (f) => /_(walk|attack|idle|roll)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
+  const isSheet = (f) => /_(walk|attack|idle|roll|charge|stomp|bomb|special)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
   const srcOf = new Map();
   for (const dir of [ANIM_DIR, ...ANIM_OVERRIDE_DIRS.map((d) => path.join(ANIM_DIR, d))]) {
     if (!fs.existsSync(dir)) continue;
@@ -698,13 +709,18 @@ async function processAnims() {
   for (const f of files) {
     const animKey = f.replace(/_sheet\.png$/i, '');
     // idle 待机、roll 翻滚（美术 v4）按走路帧的方式对齐、定大小
-    const kind = /_attack(_|$)/.test(animKey) ? 'attack' : /_idle(_|$)/.test(animKey) ? 'idle' : /_roll(_|$)/.test(animKey) ? 'roll' : 'walk';
-    const actor = ACTORS.filter((a) => animKey.startsWith(`${a.key}_${kind}`)).sort((a, b) => b.key.length - a.key.length)[0];
+    const pose = /^boss_phase[12]_(charge|stomp|bomb|special)$/.test(animKey);
+    const kind = pose ? 'pose' : /_attack(_|$)/.test(animKey) ? 'attack' : /_idle(_|$)/.test(animKey) ? 'idle' : /_roll(_|$)/.test(animKey) ? 'roll' : 'walk';
+    const actor = ACTORS.filter((a) => animKey.startsWith(`${a.key}_${pose ? '' : kind}`)).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
     const main = await readSheetFrames(srcOf.get(f));
     if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
     const rel = (k) => path.relative(ANIM_DIR, srcOf.get(k));
     if (!byActor.has(actor)) byActor.set(actor, []);
+    if (pose) {
+      byActor.get(actor).push({ kind, animKey, frames: main, src: rel(f) });
+      continue;
+    }
     if (kind === 'attack') {
       // 攻击帧：蓄力、挥出、挥过头、收势；第 4 帧接近站姿，用它定大小
       const hands = main.map((fr) => findMarker(fr));
@@ -718,6 +734,8 @@ async function processAnims() {
     let idleFrame = main.length === 4 ? (v3 ? 2 : 1) : 0, liftFrame = main.length === 4 ? (v3 ? 3 : 0) : 3;
     // 16 帧版：关键姿势在第 1、5、9、13 帧（着地、下蹲、换脚着地、腾空），站立用换脚着地，最高用腾空
     if (main.length === 16) { idleFrame = 8; liftFrame = 12; }
+    // Boss 八帧：抬左脚、前伸、落地、过渡、抬右脚、前伸、落地、过渡。
+    if (actor.key.startsWith('boss_') && main.length === 8) { idleFrame = 2; liftFrame = 0; }
     let frames = main;
     const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
     // 补间图必须和主图在同一个文件夹（16 帧版不能拿 4帧-v3 的补间去交错）
@@ -744,7 +762,25 @@ async function processAnims() {
       const n = s.frames.length;
       let strip = blank(size * n, size);
       const entry = { url: 'assets/' + s.animKey + '.png', base: actor.key, kind: s.kind, frameWidth: size, frameHeight: size, frames: n };
-      if (s.kind === 'attack') {
+      if (s.kind === 'pose') {
+        // 收势帧的身体和走路对齐；special 用裂开帧定大小，残骸保留本来的矮形态。
+        const ref = s.frames[s.animKey.endsWith('_special') ? 1 : n - 1];
+        const reference = down ? median(down.frames.map(bossBodySize)) * actorScale(down.frames, size) : 0;
+        const body = bossBodySize(ref);
+        const k = reference > 0 && body > 0 ? reference / body : refH / ref.height;
+        const pad = Math.round(size * 0.03);
+        const S = Math.max(size, Math.ceil(Math.max(...s.frames.map((f) => {
+          const cx = footCenterX(f) * k;
+          return Math.max(2 * Math.max(cx, f.width * k - cx) + 2 * pad, (f.height * k + pad) / BASELINE);
+        })) / 2) * 2);
+        strip = blank(S * n, S);
+        Object.assign(entry, { frameWidth: S, frameHeight: S });
+        for (let i = 0; i < n; i++) {
+          const placed = await placeActorAt(s.frames[i], k, S, footCenterX(s.frames[i]));
+          blit(strip, placed.canvas, i * S, 0);
+        }
+        console.log(`  招式 ${s.animKey}：${n} 帧，身体大小及脚底对齐，来自 ${s.src}`);
+      } else if (s.kind === 'attack') {
         let k = Math.min(actorScale(s.frames, size), refH / s.frames[ATTACK_REF_FRAME[actor.key] ?? n - 1].height);
         let S = size;
         // 小怪：按南瓜头和正面走路一样大来缩放，不受格子宽度限制；格子放大到装得下（游戏里按走路图的比例显示，

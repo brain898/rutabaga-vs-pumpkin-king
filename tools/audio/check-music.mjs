@@ -1,7 +1,7 @@
 // 音乐自检：起 vite dev 服务器，用 Playwright 真跑一遍游戏，验证
 //   1) 两首曲子都能解码成「无缝循环」的 AudioBuffer：两端没有静音，接缝没有跳变
 //   2) 循环一圈的接缝处渲染出来没有任何空隙（离线渲染跨过循环点，逐 ms 看有没有掉到静音）
-//   3) 普通战斗房放 battle、Boss 房放 boss，离开房间会淡出
+//   3) 普通战斗房放 battle、Boss 房放 boss，结算与跨关卡持续播放，一局结束才淡出
 //   4) 动态音乐：小怪贴到脸上时 playbackRate 升上去，怪没了会慢慢落回来
 // 用法：node tools/audio/check-music.mjs          （需要 npx playwright install chromium）
 //      加 --headed 看真实窗口。
@@ -152,7 +152,7 @@ try {
     `跨过循环点离线渲染 400ms：没有任何 1ms 掉到静音的窗口（最安静窗口 RMS ${m.minWindowRms}），接缝附近 RMS ${m.seamRms}`);
 
   // ---------- 动态音乐：小怪靠近 ----------
-  await page.evaluate(() => window.__dev.killAll());
+  await page.evaluate(() => { window.__dev.game.scene.getScene('Room').cleared = true; window.__dev.killAll(); });
   await advance(4.5);                       // 危险度的「退」是指数回落（release 1.6 秒），等它退干净
   const calm = await state();
   check(calm.danger < 0.12, `没有怪时危险度退回 ${calm.danger}`);
@@ -171,7 +171,7 @@ try {
   check(near.rate > calm.rate + 0.03, `playbackRate 跟着升：${calm.rate} → ${near.rate}（playbackRate 同时改速度和音高）`);
   check(near.rate <= 1.061, `升幅是「一点点」：最高 ${near.rate}（配置上限 1.06）`);
 
-  await page.evaluate(() => window.__dev.killAll());
+  await page.evaluate(() => { window.__dev.game.scene.getScene('Room').cleared = true; window.__dev.killAll(); });
   await advance(0.35);
   const mid = await state();
   await advance(2.4);
@@ -179,28 +179,20 @@ try {
   check(mid.danger > 0.5 && far.danger < mid.danger * 0.5,
     `怪没了之后危险度是慢慢退的（0.35s 时还有 ${mid.danger}，2.8s 后 ${far.danger}），不是一下跳回去`);
 
-  // ---------- 结算画面没有战斗音乐 ----------
+  // ---------- 结算与跨关卡持续播放 ----------
   await page.evaluate(() => {
-    const c = window.__dev.ctx();
-    c.player.body.x = 480; c.player.body.y = 80;   // 清场后走到门口 → 进结算
+    const room = window.__dev.game.scene.getScene('Room');
+    room.cleared = false;
   });
   await waitFor(async () => (await sceneKey()) === 'Reward', 8000, '结算画面');
-  await sleep(300);
   s = await state();
-  check(s.track === null, `结算画面音乐已淡出（track = ${s.track}）`);
-  const clickGame = async (x, y) => {
-    const p = await page.evaluate(([x, y]) => {
-      const c = document.querySelector('canvas').getBoundingClientRect();
-      return { x: c.left + (x / 960) * c.width, y: c.top + (y / 640) * c.height };
-    }, [x, y]);
-    await page.mouse.click(p.x, p.y);
-  };
-  await clickGame(115, 265);      // 选第一张卡
-  await sleep(200);
-  await clickGame(480, 580);      // Continue
-  await waitFor(async () => (await sceneKey()) === 'Room', 8000, '下一个房间');
-  await waitFor(async () => (await state()).track === 'battle', 5000, '下一间重新放 battle');
-  check(true, '进下一间战斗房会重新淡入 battle');
+  check(s.track === 'battle' && s.loop, '结算画面继续循环 battle');
+  await page.evaluate(() => window.__dev.game.scene.getScene('Reward').sys.settings.data.onDone());
+  await waitFor(async () => (await sceneKey()) === 'Room', 8000, '返回房间');
+  check((await state()).track === 'battle', '选卡后音乐持续播放');
+  await page.evaluate(() => window.__dev.goto('combat', 2));
+  await waitFor(async () => (await sceneKey()) === 'Room', 8000, '下一关');
+  check((await state()).track === 'battle', '下一关继续播放 battle');
 
   // ---------- 切场景 ----------
   await page.goto(base + '?room=9&god=1');
