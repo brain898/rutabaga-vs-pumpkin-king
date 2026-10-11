@@ -101,7 +101,9 @@ export class Player {
     this.body.body.setVelocity(mx * spd, my * spd);
 
     const p = this.scene.input.activePointer;
-    if (!this.aimLocked) this.aim = Math.atan2(p.worldY - this.y, p.worldX - this.x);
+    // 摄像机放大了 RENDER_SCALE 倍，pointer.worldX/Y 不会自动按摄像机换算，要自己转成世界坐标
+    const wp = this.scene.cameras.main.getWorldPoint(p.x, p.y);
+    if (!this.aimLocked) this.aim = Math.atan2(wp.y - this.y, wp.x - this.x);
     this.inv -= dt;
 
     const attacking = p.leftButtonDown() && p.isDown;
