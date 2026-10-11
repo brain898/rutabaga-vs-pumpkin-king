@@ -166,15 +166,15 @@ try {
   await sleep(400);
   await shot('06-reward');
   // 先选第一张，再改选第三张（选中可以改），点 Continue 后才生效
-  await clickGame(270, 330);
+  await clickGame(115, 265);
   await sleep(200);
-  await clickGame(690, 330);
+  await clickGame(465, 265);
   await sleep(300);
   const before = await evalDev(() => window.__dev.run.cards.length);
   await shot('07-card-picked');
-  const third = await evalDev(() => { const c = window.__dev.game.scene.getScene('Reward').children.list.filter((o) => o.type === 'Container' && o.input); return c.map((o) => o.alpha); });
-  check(before === 0 && third[2] === 1 && third[0] < 1, `选卡可以改选：先点第 1 张再点第 3 张，第 3 张高亮（透明度 ${third.join('/')}），确认前未生效`);
-  await clickGame(480, 560);
+  const picked = await evalDev(() => window.__dev.game.scene.getScene('Reward').rewardUI?.picked);
+  check(before === 0 && picked === 2, `选卡可以改选：先点第 1 张再点第 3 张，选中第 3 张（picked = ${picked}），确认前未生效`);
+  await clickGame(480, 580);
   await waitScene('Room');
   const cards = await evalDev(() => window.__dev.run.cards.length);
   check(cards === 1, '点 Continue 后加上一张卡');
