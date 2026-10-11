@@ -25,7 +25,9 @@ const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg +
 // 动画目录下的覆盖子文件夹：里面的同名四宫格优先于动画目录本身的（美术出了新版又想保留旧版时用）。
 // 按顺序，越靠后优先级越高。新增一个版本文件夹就在这里加一行。
 // 覆盖目录：后面的优先（同名文件用后面目录里的）。主角4帧-v3 是改版 v3 重出的大幅度 4 帧走路，没出的方向退回主角8帧-v2
-const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角4帧-v3'];
+// 16 帧版（10/11）：一张 4×4 里画 16 帧，第 1、5、9、13 帧是关键姿势（着地、下蹲、换脚着地、腾空）。
+// 主角16帧-测试 是第一张试验图（主角侧面）；之后主角和小怪的 16 帧图都放 16帧/，优先级最高
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角4帧-v3', '主角16帧-测试', '16帧'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -108,8 +110,37 @@ const FX = {
   fx_smash: { size: 256, fps: 12 },
 };
 
-// 小怪出招帧按哪一帧定大小（默认最后一帧收势，接近站姿）。僵尸第 4 帧是撞晕坐地，用第 1 帧
+// 小怪出招帧按哪一帧定大小（默认最后一帧收势，接近站姿）。僵尸第 4 帧是撞晕坐地，用第 1 帧。
+// 只在量不出南瓜头大小时用（见 headSize），正常情况下小怪按南瓜头对齐
 const ATTACK_REF_FRAME = { enemy_zombie: 0 };
+
+// 南瓜头大小：最大一块橙色连通区域面积的平方根（帧内像素）。小怪都顶着橙色南瓜头，出招时举手、弯腰、
+// 甩扫帚会让包围盒变高变宽，但头的大小不变，所以出招帧按「头和走路时一样大」来缩放。量不出来返回 0
+function headSize(img) {
+  const { data, width: w, height: h } = img;
+  const orange = (p) => {
+    const i = p * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    return data[i + 3] > 128 && r > 190 && g > 80 && g < 200 && b < 100 && r - g > 45;
+  };
+  const seen = new Uint8Array(w * h);
+  let best = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (seen[p] || !orange(p)) continue;
+    let n = 0; const st = [p]; seen[p] = 1;
+    while (st.length) {
+      const q = st.pop(); n++;
+      const x = q % w, y = (q / w) | 0;
+      for (const r of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) {
+        if (r >= 0 && !seen[r] && orange(r)) { seen[r] = 1; st.push(r); }
+      }
+    }
+    best = Math.max(best, n);
+  }
+  return Math.sqrt(best);
+}
+// 按南瓜头对齐之后再乘的修正：骷髅出招图的四肢画得比走路图长一截，头一样大时整个身体显得大一圈
+const ATTACK_HEAD_FIX = { enemy_skeleton: 0.9 };
+const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
 
 const ANIM_FPS_PER_FRAME = 1.5; // 清单里写的参考帧率；游戏实际帧率以 src/config/anim.js 为准
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
@@ -457,9 +488,10 @@ async function processGrounds() {
 // 大小：同一个角色所有方向、变体的走路帧，都缩放到和正面走路帧一样高（没有正面走路就和站立单图一样高），脚底对齐。
 async function readSheetFrames(file) {
   const img = await loadSprite(file);
-  const [cols, rows] = img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
+  // 文件夹名带「16帧」的是 4×4 共 16 帧，其余按比例：横版 4×2、正方形 2×2
+  const [cols, rows] = /16帧/.test(file) ? [4, 4] : img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
   // 改版 v3 重出的帧动作幅度大，下排角色的叶子会伸进上排的格子：按连通区域找角色，不按格子硬切
-  if (/4帧-v3/.test(file) || /^enemy_.*_(side|attack)_sheet2?\.png$/i.test(path.basename(file))) {
+  if (/4帧-v3|16帧/.test(file) || /^enemy_.*_(side|attack)_sheet2?\.png$/i.test(path.basename(file))) {
     const pieces = components(img, cols * rows, 'grid', rows);
     if (pieces.length === cols * rows) return pieces;
     console.warn(`  ${path.basename(file)}：按连通区域只找到 ${pieces.length} 个角色，退回按格子切`);
@@ -580,9 +612,12 @@ async function processAnims() {
     // 改版 v3 重出的 4 帧（主角4帧-v3/）= 着地、下蹲、换脚着地、腾空（站立帧 2 倾斜最小，最高帧 3）
     const v3 = /4帧-v3/.test(srcOf.get(f));
     let idleFrame = main.length === 4 ? (v3 ? 2 : 1) : 0, liftFrame = main.length === 4 ? (v3 ? 3 : 0) : 3;
+    // 16 帧版：关键姿势在第 1、5、9、13 帧（着地、下蹲、换脚着地、腾空），站立用换脚着地，最高用腾空
+    if (main.length === 16) { idleFrame = 8; liftFrame = 12; }
     let frames = main;
     const f2 = f.replace(/_sheet\.png$/i, '_sheet2.png');
-    if (srcOf.has(f2)) {
+    // 补间图必须和主图在同一个文件夹（16 帧版不能拿 4帧-v3 的补间去交错）
+    if (srcOf.has(f2) && path.dirname(srcOf.get(f2)) === path.dirname(srcOf.get(f))) {
       const tween = await readSheetFrames(srcOf.get(f2));
       if (tween && tween.length === main.length) { frames = main.flatMap((fr, i) => [fr, tween[i]]); idleFrame *= 2; liftFrame *= 2; }
       else console.warn(`  ${f2}：帧数和主图不一致或有空白格子，忽略补间帧`);
@@ -603,19 +638,36 @@ async function processAnims() {
     }
     for (const s of list) {
       const n = s.frames.length;
-      const strip = blank(size * n, size);
+      let strip = blank(size * n, size);
       const entry = { url: 'assets/' + s.animKey + '.png', base: actor.key, kind: s.kind, frameWidth: size, frameHeight: size, frames: n };
       if (s.kind === 'attack') {
-        const k = Math.min(actorScale(s.frames, size), refH / s.frames[ATTACK_REF_FRAME[actor.key] ?? n - 1].height);
+        let k = Math.min(actorScale(s.frames, size), refH / s.frames[ATTACK_REF_FRAME[actor.key] ?? n - 1].height);
+        let S = size;
+        // 小怪：按南瓜头和正面走路一样大来缩放，不受格子宽度限制；格子放大到装得下（游戏里按走路图的比例显示，
+        // 格子变大不会让角色变大，脚底仍在 BASELINE、水平居中）
+        if (actor.key.startsWith('enemy_') && down) {
+          const hw = median(down.frames.map(headSize)), ha = median(s.frames.map(headSize));
+          if (hw > 0 && ha > 0) {
+            k = actorScale(down.frames, size) * (hw / ha) * (ATTACK_HEAD_FIX[actor.key] ?? 1);
+            const pad = Math.round(size * 0.03);
+            const need = Math.max(...s.frames.map((f) => {
+              const cx = footCenterX(f) * k, fw = f.width * k, fh = f.height * k;
+              return Math.max(2 * Math.max(cx, fw - cx) + 2 * pad, (fh + pad) / BASELINE);
+            }));
+            S = Math.max(size, Math.ceil(need / 2) * 2);
+            strip = blank(S * n, S);
+            Object.assign(entry, { frameWidth: S, frameHeight: S });
+          }
+        }
         entry.hands = [];
         for (let i = 0; i < n; i++) {
-          const fr = s.frames[i], placed = await placeActorAt(fr, k, size, footCenterX(fr));
-          blit(strip, placed.canvas, i * size, 0);
+          const fr = s.frames[i], placed = await placeActorAt(fr, k, S, footCenterX(fr));
+          blit(strip, placed.canvas, i * S, 0);
           const m = s.hands[i];
-          entry.hands.push(m ? [+((placed.ox + m.x * placed.sx) / size).toFixed(4), +((placed.oy + m.y * placed.sy) / size).toFixed(4)] : null);
+          entry.hands.push(m ? [+((placed.ox + m.x * placed.sx) / S).toFixed(4), +((placed.oy + m.y * placed.sy) / S).toFixed(4)] : null);
         }
         const found = entry.hands.filter(Boolean).length;
-        console.log(`  动画 ${s.animKey}：${n} 帧攻击，手心标记找到 ${found}/${n}，来自 ${s.src}`);
+        console.log(`  动画 ${s.animKey}：${n} 帧攻击${S > size ? `（格子 ${S}，按南瓜头对齐）` : ''}，手心标记找到 ${found}/${n}，来自 ${s.src}`);
       } else {
         // 翻滚的球形帧很矮，按最高那帧（起身拉长）对齐到比站立略高；其余按平均高度
         const k = Math.min(actorScale(s.frames, size), s.kind === 'roll' ? (refH * 1.05) / Math.max(...s.frames.map((f) => f.height)) : refH / meanH(s.frames));
