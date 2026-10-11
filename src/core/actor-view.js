@@ -31,6 +31,10 @@ export class ActorView {
     this.fxScaleY = 1;
     this.fxOffX = 0;
     this.fxOffY = 0;
+    /** 受击后仰（弧度）和后顿位移（像素），由 recoil() 驱动，和 nudge 的 fxOff 分开，互不覆盖 */
+    this.hitRot = 0;
+    this.hitOffX = 0;
+    this.hitOffY = 0;
     this.t = Math.random() * 10;
     this.facing = 1;
     this.baseTint = null;
@@ -182,7 +186,7 @@ export class ActorView {
     if (!this.lying) {
       sy *= 1 + this.jy;
       sx *= 1 - this.jy * 0.8;
-      rot += this.lean;
+      rot += this.lean + this.hitRot;
     }
     if (this.turnT > 0) {
       this.turnT -= dt;
@@ -190,7 +194,7 @@ export class ActorView {
     }
     this.sprite.setFlipX(this.facing < 0);
     const jx = this.jitter ? (Math.random() - 0.5) * 2 * this.jitter : 0;
-    let px = x + jx + this.fxOffX, py = y + oy + this.fxOffY;
+    let px = x + jx + this.fxOffX + this.hitOffX, py = y + oy + this.fxOffY + this.hitOffY;
     if (this.fxRot) {
       // 绕身体中心转：立绘原点在脚底，把原点挪到「中心转过 fxRot 之后脚底该在的位置」
       const H = this.canvasPx * 0.42;
@@ -299,6 +303,21 @@ export class ActorView {
     this.fxOffX = dx;
     this.fxOffY = dy;
     this.scene.tweens.add({ targets: this, fxOffX: 0, fxOffY: 0, duration: ms, ease: 'Quad.Out' });
+  }
+
+  /**
+   * 受击反馈：身体顺着 (dirX, dirY)（受击方向，单位向量）往后仰并顿几个像素，再弹回。
+   * power 是幅度倍数（重击传大一点），参数见 CONFIG.anim.hitFeel。只动画面，不碰物理。
+   */
+  recoil(dirX, dirY, power = 1) {
+    const H = CONFIG.anim.hitFeel;
+    if (!H || this.lying) return;
+    this._recoilTween?.stop();
+    // 立绘原点在脚底，正角度 = 顺时针 = 头往右倒；受击方向朝右就往右仰
+    this.hitRot = (Math.sign(dirX) || this.facing) * Phaser.Math.DegToRad(H.recoilDeg) * power;
+    this.hitOffX = dirX * H.recoilPx * power;
+    this.hitOffY = dirY * H.recoilPx * power * 0.6;
+    this._recoilTween = this.scene.tweens.add({ targets: this, hitRot: 0, hitOffX: 0, hitOffY: 0, duration: H.recoilMs, ease: 'Quad.Out' });
   }
 
   /** 原地躺下（死亡） */

@@ -35,4 +35,30 @@ export const ANIM = {
   attackHands: {},
   /** 待机动画帧率（美术 v4，主角正面 4 帧：呼吸、眨眼、烛光明暗） */
   idleFps: 4,
+  /**
+   * 受击反馈（只是画面表现，不影响伤害、击退、怪物行为）。
+   * 怪被打中：身体顺着受击方向往后仰 recoilDeg 度并顿 recoilPx 像素，recoilMs 毫秒弹回；
+   * 击退值 >= heavyKb 算重击（长剑第 3 下、大锤、炸弹），幅度乘 heavyMul。
+   * 大锤、炸弹、长剑重击本来就各自震屏，这里不重复加震屏，普通命中不震。
+   */
+  hitFeel: {
+    recoilDeg: 12,
+    recoilPx: 4,
+    recoilMs: 120,
+    heavyKb: 0.8,
+    heavyMul: 1.6,
+    /** 同一个怪连续受击，伤害数字每多一个往上错开多少像素；超过 stackMs 毫秒没被打就从头算；最多叠 stackMax 层 */
+    numberStep: 16,
+    numberStackMs: 450,
+    numberStackMax: 4,
+    /** 暴击数字：起始缩放、弹出的最大缩放、弹出用时（毫秒）、字号 */
+    critStart: 0.5,
+    critPop: 1.7,
+    critPopMs: 110,
+    critFontSize: 30,
+    /** 主角受伤时屏幕边缘红闪：边缘宽度（像素）、最大透明度、淡出毫秒 */
+    hurtFlashWidth: 110,
+    hurtFlashAlpha: 0.55,
+    hurtFlashMs: 260,
+  },
 };

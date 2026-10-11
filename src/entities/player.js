@@ -10,7 +10,7 @@ import { ActorView } from '../core/actor-view.js';
 import { tex, imageInfo, rollAnim } from '../core/assets.js';
 import { playFx } from '../core/fx-anim.js';
 import { createWeapon } from '../core/registry.js';
-import { damageNumber, shake, hurtArc } from '../core/fx.js';
+import { damageNumber, shake, hurtArc, hurtFlash } from '../core/fx.js';
 import { playStep, warmSteps } from '../core/steps.js';
 
 /** 攻击后多少秒内身体保持朝向攻击方向 */
@@ -308,6 +308,7 @@ export class Player {
     this.view.flash(110);
     this.view.squash(0.85, 1.15);
     shake(this.scene, 0.15);
+    hurtFlash(this.scene);
     damageNumber(this.scene, this.x, this.y - this.radius - 30, amount, { color: '#e8586a' });
     if (srcX != null) {
       hurtArc(this.scene, this.x, this.y, srcX, srcY);

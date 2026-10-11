@@ -195,7 +195,14 @@ export class Enemy {
     // 命中火花（美术 v4）：打在身体上半截，随机转一点角度
     playFx(this.scene, 'fx_hit', this.x + Phaser.Math.Between(-6, 6), this.y - this.radius * 0.9 + Phaser.Math.Between(-6, 6),
       cells(o.crit ? 1.25 : 0.95), { rot: Math.random() * Math.PI });
-    damageNumber(this.scene, this.x, this.y - this.radius - 20, amount, { crit: o.crit });
+    // 受击后仰：顺着受击方向（o.angle，从主角指向怪）往后仰一下，重击幅度更大。只动画面，不影响行为
+    const HF = CONFIG.anim.hitFeel;
+    if (o.angle != null) this.view.recoil(Math.cos(o.angle), Math.sin(o.angle), o.kb >= HF.heavyKb ? HF.heavyMul : 1);
+    // 伤害数字：短时间内连续受击就往上错开，不叠在同一个位置
+    const now = this.scene.time.now;
+    this.numStack = now - (this.numAt ?? -1e9) < HF.numberStackMs ? Math.min(HF.numberStackMax, (this.numStack ?? 0) + 1) : 0;
+    this.numAt = now;
+    damageNumber(this.scene, this.x, this.y - this.radius - 20 - this.numStack * HF.numberStep, amount, { crit: o.crit });
     if (o.kb > 0 && o.angle != null && this.knockbackable !== false) {
       this.kbT = KB_TIME;
       this.kbVx = (Math.cos(o.angle) * cells(o.kb)) / KB_TIME;

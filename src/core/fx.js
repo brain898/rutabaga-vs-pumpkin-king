@@ -1,18 +1,26 @@
 // 通用打击感和提示特效。受击闪白、挤压拉伸在 ActorView 上；击退在 Enemy 基类上；这里是其余的。
 import Phaser from 'phaser';
 import { DEPTH } from './actor-view.js';
-import { RENDER_SCALE } from '../config/index.js';
+import { CONFIG, RENDER_SCALE, GAME_W, GAME_H } from '../config/index.js';
 
 const FONT = 'Trebuchet MS, Verdana, sans-serif';
 
-/** 伤害数字：往上飘、淡出。crit = 暴击（更大、金色） */
+/**
+ * 伤害数字：往上飘、淡出。crit = 暴击（更大、金色、先弹一下）
+ * 同一个怪连续受击时，调用方把 y 往上错开，数字不会叠在一起（见 Enemy.takeHit）
+ */
 export function damageNumber(scene, x, y, amount, { crit = false, color } = {}) {
+  const H = CONFIG.anim.hitFeel;
   const txt = scene.add.text(x + Phaser.Math.Between(-8, 8), y, String(Math.round(amount)), {
-    fontFamily: FONT, fontSize: crit ? '26px' : '18px', fontStyle: 'bold',
+    fontFamily: FONT, fontSize: (crit ? H.critFontSize : 18) + 'px', fontStyle: 'bold',
     color: color || (crit ? '#ffd36b' : '#f3e9dc'), stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE,
   }).setOrigin(0.5).setDepth(DEPTH.hud - 1);
-  if (crit) txt.setScale(1.4);
-  scene.tweens.add({ targets: txt, y: y - 42, alpha: 0, scale: 1, duration: 750, ease: 'Cubic.Out', onComplete: () => txt.destroy() });
+  if (crit) {
+    // 先从小弹到 critPop 倍，再缩回 1 倍边飘边淡
+    txt.setScale(H.critStart);
+    scene.tweens.add({ targets: txt, scale: H.critPop, duration: H.critPopMs, ease: 'Back.Out' });
+    scene.tweens.add({ targets: txt, y: y - 42, alpha: 0, scale: 1, delay: H.critPopMs, duration: 750, ease: 'Cubic.Out', onComplete: () => txt.destroy() });
+  } else scene.tweens.add({ targets: txt, y: y - 42, alpha: 0, duration: 750, ease: 'Cubic.Out', onComplete: () => txt.destroy() });
   return txt;
 }
 
@@ -47,6 +55,17 @@ export function burst(scene, x, y, color = 0xff8a1f, n = 10) {
   }
   const ring = scene.add.circle(x, y, 10).setStrokeStyle(3, color).setDepth(y + 1);
   scene.tweens.add({ targets: ring, radius: 40, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
+}
+
+/** 主角受伤：屏幕四边闪一下红色（边缘最浓，往中间渐隐），很快淡出。参数见 CONFIG.anim.hitFeel */
+export function hurtFlash(scene) {
+  const H = CONFIG.anim.hitFeel, w = H.hurtFlashWidth, a = H.hurtFlashAlpha, c = 0xe83c3c;
+  const g = scene.add.graphics().setDepth(DEPTH.hud + 300);
+  g.fillGradientStyle(c, c, c, c, a, a, 0, 0).fillRect(0, 0, GAME_W, w);                     // 上边
+  g.fillGradientStyle(c, c, c, c, 0, 0, a, a).fillRect(0, GAME_H - w, GAME_W, w);            // 下边
+  g.fillGradientStyle(c, c, c, c, a, 0, a, 0).fillRect(0, 0, w, GAME_H);                     // 左边
+  g.fillGradientStyle(c, c, c, c, 0, a, 0, a).fillRect(GAME_W - w, 0, w, GAME_H);            // 右边
+  scene.tweens.add({ targets: g, alpha: 0, duration: H.hurtFlashMs, ease: 'Quad.Out', onComplete: () => g.destroy() });
 }
 
 /** 玩家被打时，在攻击来源方向亮起淡红色弧线（v2 第三节） */
