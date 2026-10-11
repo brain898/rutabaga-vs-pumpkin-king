@@ -30,10 +30,12 @@ export class Skeleton extends Enemy {
       this.stop();
       this.faceX = Math.cos(a);
       this.t -= dt;
-      if (this.t <= 0) { this.endWind(); this.throwBone(a); }
+      this.holdPose(0); // 骨头举到脑后
+      if (this.t <= 0) { this.endWind(); this.throwBone(a); this.playPose([[1, 0.1], [2, 0.18]]); }
       return;
     }
     this.state = 'walk';
+    if (!this.posing && this.view.attackFrame != null) this.clearPose(); // 蓄力被打断时放下骨头
     if (dist > keep + band) steer(this, a, c.spd, dt);
     else if (dist < keep - band) steer(this, a + Math.PI, c.spd, dt);
     else {
@@ -105,6 +107,7 @@ export class Skeleton extends Enemy {
 
   enterPile() {
     const c = this.cfg;
+    this.clearPose();
     this.removeBone();
     if (this.state === 'wind') this.endWind();
     this.state = 'pile';

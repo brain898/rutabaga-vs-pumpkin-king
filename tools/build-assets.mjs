@@ -70,6 +70,20 @@ const SHEETS = [
     keys: ['proj_arrow', 'proj_orb', 'proj_hex', 'proj_bomb', 'proj_seed', 'fx_slash'], maxOverride: { fx_slash: 192 } },
   { file: 'obstacles_solid.png', order: 'x', max: 320, keys: ['obs_boulder', 'obs_stump', 'obs_wall'] },
   { file: 'obstacles_breakable.png', order: 'x', max: 320, keys: ['obs_hay', 'obs_crate', 'obs_basket', 'obs_scarecrow'] },
+  // 美术 v4：围墙套件、堆放组合（每张一排，从左到右）、地面贴花（2 行 × 4）
+  { file: 'walls_kit.png', order: 'x', max: 448,
+    keys: ['obs_wall_long', 'obs_wall_short', 'obs_wall_vert', 'obs_wall_ruin', 'obs_pillar'] },
+  { file: 'piles_a.png', order: 'x', max: 416, keys: ['obs_pile_pumpkin', 'obs_pile_rutabaga', 'obs_cart'] },
+  { file: 'piles_b.png', order: 'x', max: 416, keys: ['obs_pile_hay', 'obs_pile_crates', 'obs_pile_logs'] },
+  { file: 'ground_decals.png', order: 'grid', max: 224, defringe: 3,
+    keys: ['decal_grass', 'decal_leaves', 'decal_sprouts', 'decal_puddle', 'decal_straw', 'decal_mushrooms', 'decal_ruts', 'decal_seeds'] },
+  // 可破坏物两态（美术 v4）：上排完好、下排打坏。和旧图集同名的 key 以这里为准（排在旧图集后面，覆盖）
+  { file: 'breakables_v2.png', order: 'grid', max: 320,
+    keys: ['obs_hay', 'obs_crate', 'obs_scarecrow', 'obs_bomb', 'obs_hay_hit', 'obs_crate_hit', 'obs_scarecrow_hit', 'obs_bomb_lit'] },
+  // 木栅栏、荆棘篱笆套件（一排五件）、门牌木牌（一排三块）
+  { file: 'fences_kit.png', order: 'x', max: 448,
+    keys: ['obs_fence_long', 'obs_fence_short', 'obs_fence_vert', 'obs_hedge', 'obs_hedge_corner'] },
+  { file: 'ui_signs.png', order: 'x', max: 384, keys: ['sign_plain', 'sign_treasure', 'sign_elite'] },
   { file: 'drops_sheet.png', order: 'x', max: 128, keys: ['pickup_pumpkin', 'pickup_heart'] },
   { file: 'card_icons.png', order: 'x', max: 192, keys: ['icon_hp', 'icon_crit', 'icon_spd', 'icon_atk', 'icon_aspd'] },
   { file: 'ui_frames.png', order: 'y', max: 768, keys: ['ui_hpbar', 'ui_bossbar', 'ui_slot'],
@@ -79,7 +93,21 @@ const SHEETS = [
 // 地面：优先用去掉内侧装饰的 clean 版。
 const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
+  { key: 'ground_level2', files: ['ground_level2.png'], width: 1536, height: 1024 },
+  { key: 'ground_level3', files: ['ground_level3.png'], width: 1536, height: 1024 },
 ];
+
+// 特效帧动画（美术 v4）：03-素材/1010-逐帧动画/特效/<key>_sheet.png，按格子切（正方形 2×2、横版 4×2），
+// 不裁边、不按脚对齐，每帧保持格子中心 = 特效中心。size：输出帧的长边（像素）；fps：播放帧率（播一次）
+const FX = {
+  fx_explosion: { size: 320, fps: 16 },
+  fx_hit: { size: 192, fps: 24 },
+  fx_dust: { size: 160, fps: 14 },
+  fx_smash: { size: 256, fps: 12 },
+};
+
+// 小怪出招帧按哪一帧定大小（默认最后一帧收势，接近站姿）。僵尸第 4 帧是撞晕坐地，用第 1 帧
+const ATTACK_REF_FRAME = { enemy_zombie: 0 };
 
 const ANIM_FPS_PER_FRAME = 1.5; // 清单里写的参考帧率；游戏实际帧率以 src/config/anim.js 为准
 const BASELINE = 0.97; // 脚底在画布高度的 97% 处
@@ -130,6 +158,25 @@ function removeWhiteBackground(img) {
       (y > 0 && data[(p - w) * 4 + 3] === 0) || (y < h - 1 && data[(p + w) * 4 + 3] === 0);
     if (nb && near(p * 4)) data[p * 4 + 3] = 96;
   }
+  return img;
+}
+
+// 去白边：贴花这类没有粗黑描边的图，去白底后边缘还留一圈「泥土色 + 白色」混出来的浅色像素。
+// 从透明处往里剥 passes 层：贴着透明像素、而且偏亮的像素直接去掉；最后外圈留一层半透明。
+function defringe(img, passes) {
+  const { data, width: w, height: h } = img;
+  const lum = (i) => 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+  const edge = (p) => {
+    const x = p % w, y = (p / w) | 0;
+    return (x > 0 && data[(p - 1) * 4 + 3] === 0) || (x < w - 1 && data[(p + 1) * 4 + 3] === 0) ||
+      (y > 0 && data[(p - w) * 4 + 3] === 0) || (y < h - 1 && data[(p + w) * 4 + 3] === 0);
+  };
+  for (let k = 0; k < passes; k++) {
+    const kill = [];
+    for (let p = 0; p < w * h; p++) if (data[p * 4 + 3] > 0 && edge(p) && (lum(p * 4) > 135 || data[p * 4 + 3] < 200)) kill.push(p);
+    for (const p of kill) data[p * 4 + 3] = 0;
+  }
+  for (let p = 0; p < w * h; p++) if (data[p * 4 + 3] > 0 && edge(p)) data[p * 4 + 3] = 150;
   return img;
 }
 
@@ -373,6 +420,7 @@ async function processSheets() {
     const src = path.join(SRC_DIR, sh.file);
     if (!fs.existsSync(src)) { console.warn(`  缺少 ${sh.file}，跳过`); continue; }
     const img = await loadSprite(src);
+    if (sh.defringe) defringe(img, sh.defringe);
     const pieces = components(img, sh.keys.length, sh.order);
     if (pieces.length !== sh.keys.length) {
       console.warn(`  ${sh.file}：期望 ${sh.keys.length} 个物件，实际找到 ${pieces.length} 个，请检查`);
@@ -409,7 +457,7 @@ async function readSheetFrames(file) {
   const img = await loadSprite(file);
   const [cols, rows] = img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
   // 改版 v3 重出的帧动作幅度大，下排角色的叶子会伸进上排的格子：按连通区域找角色，不按格子硬切
-  if (/4帧-v3/.test(file)) {
+  if (/4帧-v3/.test(file) || /^enemy_.*_(side|attack)_sheet2?\.png$/i.test(path.basename(file))) {
     const pieces = components(img, cols * rows, 'grid', rows);
     if (pieces.length === cols * rows) return pieces;
     console.warn(`  ${path.basename(file)}：按连通区域只找到 ${pieces.length} 个角色，退回按格子切`);
@@ -498,7 +546,7 @@ async function processAnims() {
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
   // 文件名 → 完整路径；覆盖子文件夹里的同名文件替换掉动画目录本身的
-  const isSheet = (f) => /_(walk|attack)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
+  const isSheet = (f) => /_(walk|attack|idle|roll)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
   const srcOf = new Map();
   for (const dir of [ANIM_DIR, ...ANIM_OVERRIDE_DIRS.map((d) => path.join(ANIM_DIR, d))]) {
     if (!fs.existsSync(dir)) continue;
@@ -511,7 +559,8 @@ async function processAnims() {
   const byActor = new Map();
   for (const f of files) {
     const animKey = f.replace(/_sheet\.png$/i, '');
-    const kind = /_attack(_|$)/.test(animKey) ? 'attack' : 'walk';
+    // idle 待机、roll 翻滚（美术 v4）按走路帧的方式对齐、定大小
+    const kind = /_attack(_|$)/.test(animKey) ? 'attack' : /_idle(_|$)/.test(animKey) ? 'idle' : /_roll(_|$)/.test(animKey) ? 'roll' : 'walk';
     const actor = ACTORS.filter((a) => animKey.startsWith(`${a.key}_${kind}`)).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
     const main = await readSheetFrames(srcOf.get(f));
@@ -555,7 +604,7 @@ async function processAnims() {
       const strip = blank(size * n, size);
       const entry = { url: 'assets/' + s.animKey + '.png', base: actor.key, kind: s.kind, frameWidth: size, frameHeight: size, frames: n };
       if (s.kind === 'attack') {
-        const k = Math.min(actorScale(s.frames, size), refH / s.frames[n - 1].height);
+        const k = Math.min(actorScale(s.frames, size), refH / s.frames[ATTACK_REF_FRAME[actor.key] ?? n - 1].height);
         entry.hands = [];
         for (let i = 0; i < n; i++) {
           const fr = s.frames[i], placed = await placeActorAt(fr, k, size, footCenterX(fr));
@@ -566,7 +615,8 @@ async function processAnims() {
         const found = entry.hands.filter(Boolean).length;
         console.log(`  动画 ${s.animKey}：${n} 帧攻击，手心标记找到 ${found}/${n}，来自 ${s.src}`);
       } else {
-        const k = Math.min(actorScale(s.frames, size), refH / meanH(s.frames));
+        // 翻滚的球形帧很矮，按最高那帧（起身拉长）对齐到比站立略高；其余按平均高度
+        const k = Math.min(actorScale(s.frames, size), s.kind === 'roll' ? (refH * 1.05) / Math.max(...s.frames.map((f) => f.height)) : refH / meanH(s.frames));
         for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
         Object.assign(entry, { fps: n * ANIM_FPS_PER_FRAME, idleFrame: s.idleFrame, liftFrame: s.liftFrame });
         console.log(`  动画 ${s.animKey}：${n} 帧，来自 ${s.src}`);
@@ -581,11 +631,34 @@ async function processAnims() {
   return animByBase;
 }
 
+async function processFx() {
+  const dir = path.join(ANIM_DIR, '特效');
+  if (NO_ANIM || !fs.existsSync(dir)) return;
+  for (const [key, cfg] of Object.entries(FX)) {
+    const src = path.join(dir, key + '_sheet.png');
+    if (!fs.existsSync(src)) { console.warn(`  缺少特效 ${key}_sheet.png，跳过`); continue; }
+    const img = await loadSprite(src);
+    const [cols, rows] = img.width >= img.height * 1.3 ? [4, 2] : [2, 2];
+    const cw = Math.floor(img.width / cols), ch = Math.floor(img.height / rows), n = cols * rows;
+    const k = cfg.size / Math.max(cw, ch), fw = Math.round(cw * k), fh = Math.round(ch * k);
+    const strip = blank(fw * n, fh);
+    for (let i = 0; i < n; i++) {
+      const cell = crop(img, { x: (i % cols) * cw, y: Math.floor(i / cols) * ch, w: cw, h: ch });
+      blit(strip, await resizeRGBA(cell, fw, fh), i * fw, 0);
+    }
+    const file = await writePNG(strip, key + '.png');
+    totalBytes += fs.statSync(file).size;
+    manifest.anims[key] = { url: 'assets/' + key + '.png', kind: 'fx', frameWidth: fw, frameHeight: fh, frames: n, fps: cfg.fps };
+    console.log(`  特效 ${key}：${n} 帧 ${fw}×${fh}`);
+  }
+}
+
 async function main() {
   console.log(`源目录：${SRC_DIR}`);
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const animByBase = await processAnims();
+  await processFx();
   await processActors(animByBase);
   await processItems();
   await processPairs();

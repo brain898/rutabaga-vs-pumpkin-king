@@ -28,7 +28,8 @@ export class Zombie extends Enemy {
       this.stop();
       this.t -= dt;
       this.drawStars();
-      if (this.t <= 0) this.endStun();
+      this.holdPose(3); // 撞晕坐地
+      if (this.t <= 0) { this.endStun(); this.clearPose(); }
       return;
     }
     if (this.state === 'idle' || this.state === 'walk') {
@@ -39,6 +40,7 @@ export class Zombie extends Enemy {
     } else if (this.state === 'tele') {
       this.t -= dt;
       this.stop();
+      this.holdPose(0); // 后仰刨地
       if (this.t <= 0) {
         this.clearWarn();
         this.state = 'dash';
@@ -48,6 +50,7 @@ export class Zombie extends Enemy {
       }
     } else if (this.state === 'dash') {
       this.moveAngle(this.dir, c.dash);
+      this.holdPose(this.t > c.dashDur - 0.12 ? 1 : 2); // 冲出去 → 全速冲刺
       if (!this.hitDone && dist < touch + 2) { this.hurtPlayer(c.dmg); this.hitDone = true; }
       this.t -= dt;
       // 冲撞路上碰到炸药南瓜：点燃它
@@ -76,6 +79,7 @@ export class Zombie extends Enemy {
   }
 
   endDash() {
+    this.clearPose();
     this.state = 'walk';
     this.cd = this.cfg.cd;
     this.solidToPlayer = true;

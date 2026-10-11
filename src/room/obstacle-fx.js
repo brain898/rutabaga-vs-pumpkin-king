@@ -5,6 +5,8 @@ import { hittables } from '../core/combat.js';
 import { burst, shake, hitstop } from '../core/fx.js';
 import { DEPTH } from '../core/actor-view.js';
 import { sfx } from '../core/sfx.js';
+import { playFx } from '../core/fx-anim.js';
+import { hasImage } from '../core/assets.js';
 
 export function setupObstacleFx(scene, pickups) {
   const ctx = scene.ctx, F = CONFIG.obstacleFx;
@@ -41,6 +43,8 @@ export function setupObstacleFx(scene, pickups) {
     if (br.armed) { br.fuse = Math.min(br.fuse, fuse); return; }
     br.armed = true;
     br.fuse = fuse;
+    // 点燃：换成引线冒火星、发红的那张图（美术 v4）
+    if (hasImage(scene, 'obs_bomb_lit')) br.img.setTexture('obs_bomb_lit');
     br.tick = 0;
     bombs.push(br);
     br.img.setTintFill(0xffffff);
@@ -62,9 +66,11 @@ export function setupObstacleFx(scene, pickups) {
     }
     const p = ctx.player;
     if (p && !p.dead && Math.hypot(p.x - x, p.y - y) - p.radius <= R) p.hurt(B.playerDmg, x, y);
-    burst(scene, x, y, 0xff5a1f, 18);
-    burst(scene, x, y - 10, 0xffd36b, 10);
-    const flash = scene.add.circle(x, y, R, 0xffb040, 0.55).setDepth(DEPTH.hud - 25);
+    // 爆炸帧动画（美术 v4）：火球中心略高于地面，大小盖住伤害圈；有帧动画时代码碎块减半
+    const anim = playFx(scene, 'fx_explosion', x, y - R * 0.25, R * 2.5);
+    burst(scene, x, y, 0xff5a1f, anim ? 8 : 18);
+    if (!anim) burst(scene, x, y - 10, 0xffd36b, 10);
+    const flash = scene.add.circle(x, y, R, 0xffb040, anim ? 0.3 : 0.55).setDepth(DEPTH.hud - 25);
     scene.tweens.add({ targets: flash, alpha: 0, scale: 1.15, duration: 260, onComplete: () => flash.destroy() });
     const ring = scene.add.circle(x, y, R * 0.3).setStrokeStyle(5, 0xffe08a).setDepth(DEPTH.hud - 25);
     scene.tweens.add({ targets: ring, radius: R * 1.05, alpha: 0, duration: 320, ease: 'Cubic.Out', onComplete: () => ring.destroy() });

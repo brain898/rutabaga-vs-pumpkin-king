@@ -29,7 +29,13 @@ export class Witch extends Enemy {
       steer(this, a + (Math.PI / 2) * this.side, c.spd * 0.6, dt);
       if (Math.random() < dt * 0.4) this.side *= -1;
     }
-    if (this.cd <= 0 && dist < cells(c.castRange)) this.throwHex(a);
+    // 出招帧：快要扔的时候先举起小南瓜、再仰头蓄力（给玩家一个提示），扔出后播出手和收势
+    const inRange = dist < cells(c.castRange);
+    if (!this.posing) {
+      if (inRange && this.cd < 0.4) this.holdPose(this.cd < 0.18 ? 1 : 0);
+      else if (this.view.attackFrame != null) this.clearPose();
+    }
+    if (this.cd <= 0 && inRange) this.throwHex(a);
   }
 
   throwHex(a) {
@@ -39,6 +45,7 @@ export class Witch extends Enemy {
     this.faceX = Math.cos(a);
     this.view.squash(1.22, 0.8, 200);
     this.view.setBaseTint(0xb6ff7a);
+    this.playPose([[2, 0.16], [3, 0.22]]);
     const s = makeShot(this, this.x + Math.cos(a) * this.radius, this.y + Math.sin(a) * this.radius, shot);
     const sp = cells(c.pspd), dmg = this.dmg(c.dmg), range = cells(c.range);
     s.body.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);

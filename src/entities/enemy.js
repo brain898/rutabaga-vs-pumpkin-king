@@ -7,6 +7,7 @@ import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
 import { ActorView, DEPTH } from '../core/actor-view.js';
 import { damageNumber, burst } from '../core/fx.js';
+import { playFx } from '../core/fx-anim.js';
 
 const SPAWN_TIME = 0.5; // 出生淡入 0.5 秒，期间不行动（测试机同值）
 const KB_TIME = 0.12;   // 击退持续 0.12 秒（测试机同值）
@@ -138,6 +139,7 @@ export class Enemy {
       if (this.slowT > 0 && this.slowF <= 0) { this.stop(); this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: false, faceX: this.faceX }); this.updateHpBar(dt); return; }
       this.think(dt);
     }
+    this.tickPose(dt);
     const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y), moving = spd > 5;
     // 方向：走动时按速度方向，站着时朝向玩家
     const dirX = moving ? v.x : this.player.x - this.x, dirY = moving ? v.y : this.player.y - this.y;
@@ -147,6 +149,31 @@ export class Enemy {
 
   /** 出生淡入结束时调用一次，子类可重写 */
   onSpawned() {}
+
+  // ---------- 出招帧（美术 v4） ----------
+  // 有 `<贴图>_attack` 动画的怪，出招时显示 4 帧：0 蓄力、1 出手、2 跟进、3 收势（僵尸第 3 帧是撞晕坐地）。
+  // 没有出招动画时 ActorView 自动忽略 attackFrame，这几个方法什么都不影响。
+  /** 按 [[帧, 秒], ...] 依次显示，播完回到走路 */
+  playPose(seq) {
+    this.poseSeq = seq.map((s) => [...s]);
+    this.view.attackFrame = this.poseSeq[0][0];
+  }
+  /** 一直停在某一帧（按状态驱动，例如僵尸蓄力），直到 clearPose */
+  holdPose(f) { this.poseSeq = null; this.view.attackFrame = f; }
+  clearPose() { this.poseSeq = null; this.view.attackFrame = null; }
+  get posing() { return !!this.poseSeq; }
+  tickPose(dt) {
+    const q = this.poseSeq;
+    if (!q) return;
+    q[0][1] -= dt;
+    while (q.length && q[0][1] <= 0) {
+      const left = q[0][1];
+      q.shift();
+      if (q.length) q[0][1] += left;
+    }
+    if (q.length) this.view.attackFrame = q[0][0];
+    else this.clearPose();
+  }
 
   /** 子类实现：每帧的行为（追击、攻击、状态机） */
   think(dt) {}
@@ -165,6 +192,9 @@ export class Enemy {
     this.hp -= amount;
     this.view.flash();
     this.view.squash(1.15, 0.85);
+    // 命中火花（美术 v4）：打在身体上半截，随机转一点角度
+    playFx(this.scene, 'fx_hit', this.x + Phaser.Math.Between(-6, 6), this.y - this.radius * 0.9 + Phaser.Math.Between(-6, 6),
+      cells(o.crit ? 1.25 : 0.95), { rot: Math.random() * Math.PI });
     damageNumber(this.scene, this.x, this.y - this.radius - 20, amount, { crit: o.crit });
     if (o.kb > 0 && o.angle != null && this.knockbackable !== false) {
       this.kbT = KB_TIME;
@@ -187,7 +217,9 @@ export class Enemy {
     this.alive = false;
     this.hittable = false;
     run.stats.kills++;
-    burst(this.scene, this.x, this.y, 0xff8a1f, 12);
+    // 南瓜头碎裂（美术 v4）；没有特效帧时退回代码碎块
+    if (playFx(this.scene, 'fx_smash', this.x, this.y - this.radius * 0.6, cells(1.7))) burst(this.scene, this.x, this.y, 0xff8a1f, 5);
+    else burst(this.scene, this.x, this.y, 0xff8a1f, 12);
     bus.emit(EV.ENEMY_KILLED, { enemy: this, type: this.type, x: this.x, y: this.y, drops });
     this.destroy();
   }

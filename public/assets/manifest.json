@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T04:30:51.067Z",
+  "generated": "2026-10-11T06:29:52.363Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -243,13 +243,13 @@
       "url": "assets/obs_hay.png",
       "kind": "item",
       "w": 320,
-      "h": 302
+      "h": 285
     },
     "obs_crate": {
       "url": "assets/obs_crate.png",
       "kind": "item",
-      "w": 286,
-      "h": 320
+      "w": 320,
+      "h": 314
     },
     "obs_basket": {
       "url": "assets/obs_basket.png",
@@ -260,8 +260,200 @@
     "obs_scarecrow": {
       "url": "assets/obs_scarecrow.png",
       "kind": "item",
-      "w": 195,
+      "w": 254,
       "h": 320
+    },
+    "obs_wall_long": {
+      "url": "assets/obs_wall_long.png",
+      "kind": "item",
+      "w": 448,
+      "h": 175
+    },
+    "obs_wall_short": {
+      "url": "assets/obs_wall_short.png",
+      "kind": "item",
+      "w": 260,
+      "h": 184
+    },
+    "obs_wall_vert": {
+      "url": "assets/obs_wall_vert.png",
+      "kind": "item",
+      "w": 147,
+      "h": 391
+    },
+    "obs_wall_ruin": {
+      "url": "assets/obs_wall_ruin.png",
+      "kind": "item",
+      "w": 341,
+      "h": 276
+    },
+    "obs_pillar": {
+      "url": "assets/obs_pillar.png",
+      "kind": "item",
+      "w": 172,
+      "h": 354
+    },
+    "obs_pile_pumpkin": {
+      "url": "assets/obs_pile_pumpkin.png",
+      "kind": "item",
+      "w": 416,
+      "h": 271
+    },
+    "obs_pile_rutabaga": {
+      "url": "assets/obs_pile_rutabaga.png",
+      "kind": "item",
+      "w": 397,
+      "h": 416
+    },
+    "obs_cart": {
+      "url": "assets/obs_cart.png",
+      "kind": "item",
+      "w": 416,
+      "h": 285
+    },
+    "obs_pile_hay": {
+      "url": "assets/obs_pile_hay.png",
+      "kind": "item",
+      "w": 416,
+      "h": 375
+    },
+    "obs_pile_crates": {
+      "url": "assets/obs_pile_crates.png",
+      "kind": "item",
+      "w": 416,
+      "h": 355
+    },
+    "obs_pile_logs": {
+      "url": "assets/obs_pile_logs.png",
+      "kind": "item",
+      "w": 416,
+      "h": 247
+    },
+    "decal_grass": {
+      "url": "assets/decal_grass.png",
+      "kind": "item",
+      "w": 224,
+      "h": 133
+    },
+    "decal_leaves": {
+      "url": "assets/decal_leaves.png",
+      "kind": "item",
+      "w": 224,
+      "h": 130
+    },
+    "decal_sprouts": {
+      "url": "assets/decal_sprouts.png",
+      "kind": "item",
+      "w": 224,
+      "h": 121
+    },
+    "decal_puddle": {
+      "url": "assets/decal_puddle.png",
+      "kind": "item",
+      "w": 224,
+      "h": 128
+    },
+    "decal_straw": {
+      "url": "assets/decal_straw.png",
+      "kind": "item",
+      "w": 224,
+      "h": 143
+    },
+    "decal_mushrooms": {
+      "url": "assets/decal_mushrooms.png",
+      "kind": "item",
+      "w": 224,
+      "h": 137
+    },
+    "decal_ruts": {
+      "url": "assets/decal_ruts.png",
+      "kind": "item",
+      "w": 224,
+      "h": 154
+    },
+    "decal_seeds": {
+      "url": "assets/decal_seeds.png",
+      "kind": "item",
+      "w": 224,
+      "h": 122
+    },
+    "obs_bomb": {
+      "url": "assets/obs_bomb.png",
+      "kind": "item",
+      "w": 320,
+      "h": 282
+    },
+    "obs_hay_hit": {
+      "url": "assets/obs_hay_hit.png",
+      "kind": "item",
+      "w": 320,
+      "h": 305
+    },
+    "obs_crate_hit": {
+      "url": "assets/obs_crate_hit.png",
+      "kind": "item",
+      "w": 309,
+      "h": 320
+    },
+    "obs_scarecrow_hit": {
+      "url": "assets/obs_scarecrow_hit.png",
+      "kind": "item",
+      "w": 240,
+      "h": 320
+    },
+    "obs_bomb_lit": {
+      "url": "assets/obs_bomb_lit.png",
+      "kind": "item",
+      "w": 286,
+      "h": 320
+    },
+    "obs_fence_long": {
+      "url": "assets/obs_fence_long.png",
+      "kind": "item",
+      "w": 448,
+      "h": 155
+    },
+    "obs_fence_short": {
+      "url": "assets/obs_fence_short.png",
+      "kind": "item",
+      "w": 220,
+      "h": 161
+    },
+    "obs_fence_vert": {
+      "url": "assets/obs_fence_vert.png",
+      "kind": "item",
+      "w": 124,
+      "h": 385
+    },
+    "obs_hedge": {
+      "url": "assets/obs_hedge.png",
+      "kind": "item",
+      "w": 334,
+      "h": 175
+    },
+    "obs_hedge_corner": {
+      "url": "assets/obs_hedge_corner.png",
+      "kind": "item",
+      "w": 287,
+      "h": 277
+    },
+    "sign_plain": {
+      "url": "assets/sign_plain.png",
+      "kind": "item",
+      "w": 384,
+      "h": 313
+    },
+    "sign_treasure": {
+      "url": "assets/sign_treasure.png",
+      "kind": "item",
+      "w": 384,
+      "h": 349
+    },
+    "sign_elite": {
+      "url": "assets/sign_elite.png",
+      "kind": "item",
+      "w": 384,
+      "h": 314
     },
     "pickup_pumpkin": {
       "url": "assets/pickup_pumpkin.png",
@@ -329,6 +521,20 @@
       "w": 1536,
       "h": 1024,
       "source": "ground_level1_clean.png"
+    },
+    "ground_level2": {
+      "url": "assets/ground_level2.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "ground_level2.png"
+    },
+    "ground_level3": {
+      "url": "assets/ground_level3.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "ground_level3.png"
     }
   },
   "anims": {
@@ -354,6 +560,20 @@
       "idleFrame": 1,
       "liftFrame": 0
     },
+    "enemy_skeleton_attack": {
+      "url": "assets/enemy_skeleton_attack.png",
+      "base": "enemy_skeleton",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
     "enemy_skeleton_walk_empty": {
       "url": "assets/enemy_skeleton_walk_empty.png",
       "base": "enemy_skeleton",
@@ -376,6 +596,31 @@
       "idleFrame": 1,
       "liftFrame": 0
     },
+    "enemy_skeleton_walk_side": {
+      "url": "assets/enemy_skeleton_walk_side.png",
+      "base": "enemy_skeleton",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
+      "liftFrame": 0
+    },
+    "enemy_vampire_attack": {
+      "url": "assets/enemy_vampire_attack.png",
+      "base": "enemy_vampire",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
     "enemy_vampire_walk": {
       "url": "assets/enemy_vampire_walk.png",
       "base": "enemy_vampire",
@@ -386,6 +631,31 @@
       "fps": 6,
       "idleFrame": 1,
       "liftFrame": 0
+    },
+    "enemy_vampire_walk_side": {
+      "url": "assets/enemy_vampire_walk_side.png",
+      "base": "enemy_vampire",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
+      "liftFrame": 0
+    },
+    "enemy_witch_attack": {
+      "url": "assets/enemy_witch_attack.png",
+      "base": "enemy_witch",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
     },
     "enemy_witch_walk": {
       "url": "assets/enemy_witch_walk.png",
@@ -398,6 +668,31 @@
       "idleFrame": 1,
       "liftFrame": 0
     },
+    "enemy_witch_walk_side": {
+      "url": "assets/enemy_witch_walk_side.png",
+      "base": "enemy_witch",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
+      "liftFrame": 0
+    },
+    "enemy_zombie_attack": {
+      "url": "assets/enemy_zombie_attack.png",
+      "base": "enemy_zombie",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
     "enemy_zombie_walk": {
       "url": "assets/enemy_zombie_walk.png",
       "base": "enemy_zombie",
@@ -409,6 +704,17 @@
       "idleFrame": 1,
       "liftFrame": 0
     },
+    "enemy_zombie_walk_side": {
+      "url": "assets/enemy_zombie_walk_side.png",
+      "base": "enemy_zombie",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 2,
+      "liftFrame": 0
+    },
     "hero_attack": {
       "url": "assets/hero_attack.png",
       "base": "hero",
@@ -418,20 +724,20 @@
       "frames": 4,
       "hands": [
         [
-          0.8176,
-          0.3944
+          0.8144,
+          0.397
         ],
         [
-          0.4267,
-          0.7803
+          0.4291,
+          0.7812
         ],
         [
-          0.1342,
-          0.7196
+          0.1378,
+          0.7208
         ],
         [
-          0.8024,
-          0.7189
+          0.7988,
+          0.7201
         ]
       ]
     },
@@ -444,20 +750,20 @@
       "frames": 4,
       "hands": [
         [
-          0.1964,
-          0.4556
+          0.1994,
+          0.4579
         ],
         [
-          0.8196,
-          0.8035
+          0.816,
+          0.8051
         ],
         [
-          0.7737,
-          0.8765
+          0.7743,
+          0.877
         ],
         [
-          0.3702,
-          0.7535
+          0.373,
+          0.7545
         ]
       ]
     },
@@ -470,22 +776,44 @@
       "frames": 4,
       "hands": [
         [
-          0.2142,
-          0.3673
+          0.2177,
+          0.3729
         ],
         [
-          0.8545,
-          0.66
+          0.8548,
+          0.6615
         ],
         [
-          0.8675,
-          0.7458
+          0.8678,
+          0.7479
         ],
         [
-          0.1902,
-          0.658
+          0.1938,
+          0.6594
         ]
       ]
+    },
+    "hero_idle": {
+      "url": "assets/hero_idle.png",
+      "base": "hero",
+      "kind": "idle",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 2,
+      "liftFrame": 3
+    },
+    "hero_roll_side": {
+      "url": "assets/hero_roll_side.png",
+      "base": "hero",
+      "kind": "roll",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 2,
+      "liftFrame": 3
     },
     "hero_walk": {
       "url": "assets/hero_walk.png",
@@ -493,10 +821,10 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 4,
-      "fps": 6,
-      "idleFrame": 2,
-      "liftFrame": 3
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 4,
+      "liftFrame": 6
     },
     "hero_walk_side": {
       "url": "assets/hero_walk_side.png",
@@ -504,10 +832,10 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 4,
-      "fps": 6,
-      "idleFrame": 2,
-      "liftFrame": 3
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 4,
+      "liftFrame": 6
     },
     "hero_walk_up": {
       "url": "assets/hero_walk_up.png",
@@ -515,10 +843,42 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 4,
+      "liftFrame": 6
+    },
+    "fx_explosion": {
+      "url": "assets/fx_explosion.png",
+      "kind": "fx",
+      "frameWidth": 240,
+      "frameHeight": 320,
+      "frames": 8,
+      "fps": 16
+    },
+    "fx_hit": {
+      "url": "assets/fx_hit.png",
+      "kind": "fx",
+      "frameWidth": 192,
+      "frameHeight": 192,
       "frames": 4,
-      "fps": 6,
-      "idleFrame": 2,
-      "liftFrame": 3
+      "fps": 24
+    },
+    "fx_dust": {
+      "url": "assets/fx_dust.png",
+      "kind": "fx",
+      "frameWidth": 160,
+      "frameHeight": 160,
+      "frames": 4,
+      "fps": 14
+    },
+    "fx_smash": {
+      "url": "assets/fx_smash.png",
+      "kind": "fx",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 12
     }
   }
 }

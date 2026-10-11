@@ -244,7 +244,9 @@ try {
   await evalDev(() => window.__dev.goto('combat'));
   await sleep(700);
   await evalDev(() => window.__dev.midnight());
-  await sleep(1600);
+  // 时钟按游戏时间走（每帧最多 0.05 秒），软件渲染帧率低时现实时间要更久，所以轮询而不是死等 1.6 秒
+  for (let i = 0; i < 40 && !(await evalDev(() => window.__dev.run.clock.midnight)); i++) await sleep(200);
+  await sleep(400);
   const mid = await evalDev(() => ({ m: window.__dev.run.clock.midnight, rage: window.__dev.ctx().enemies.filter((e) => e.alive).every((e) => e.enraged) }));
   await shot('08d-midnight');
   check(mid.m && mid.rage, `午夜时钟到点，怪全部狂暴（midnight = ${mid.m}）`);

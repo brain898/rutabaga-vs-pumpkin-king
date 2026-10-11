@@ -7,7 +7,7 @@ import { BOSS, BOSS_DISPLAY } from './boss.js';
 import { DROPS, CARDS, CARD_STATS, PERKS } from './economy.js';
 import { LEVELS, DIFFICULTY, ROUTE, MIDNIGHT } from './levels.js';
 import { RULES } from './rules.js';
-import { ROOM, OBSTACLES, OBSTACLE_FX, TEMPLATES, BOSS_LAYOUT } from './room.js';
+import { ROOM, OBSTACLES, OBSTACLE_FX, OBSTACLE_SHADOW, DECALS, NIGHT, TEMPLATES, BOSS_LAYOUT } from './room.js';
 import { ANIM } from './anim.js';
 import { parseTunerText, applyTuner } from './tuner.js';
 import { TUNER_TEXT } from './tuner-paste.js';
@@ -32,6 +32,9 @@ export const CONFIG = {
   room: ROOM,
   obstacles: OBSTACLES,
   obstacleFx: OBSTACLE_FX,
+  obstacleShadow: OBSTACLE_SHADOW,
+  decals: DECALS,
+  night: NIGHT,
   templates: TEMPLATES,
   bossLayout: BOSS_LAYOUT,
   display: { player: PLAYER_DISPLAY, weapons: WEAPON_DISPLAY, monsters: MONSTER_DISPLAY, boss: BOSS_DISPLAY },

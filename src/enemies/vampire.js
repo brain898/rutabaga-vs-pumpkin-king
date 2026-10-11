@@ -39,6 +39,8 @@ export class Vampire extends Enemy {
         this.stop();
         this.faceX = Math.cos(this.angleToPlayer());
         this.view.squash(1.12, 0.88, c.biteTime * 1000); // 张嘴前蹲一下
+        // 出招帧：蹲下蓄力 → 扑出去 → 咬合 → 收势，扑出那一帧正好在咬中判定时结束
+        this.playPose([[0, c.biteTime * 0.55], [1, c.biteTime * 0.45], [2, 0.12], [3, 0.14]]);
       }
     }
   }
@@ -77,7 +79,7 @@ export class Vampire extends Enemy {
   }
 
   onKnockback() {
-    if (this.state === 'bite') { this.clearRing(); this.state = 'walk'; this.cd = Math.max(this.cd, 0.3); }
+    if (this.state === 'bite') { this.clearRing(); this.clearPose(); this.state = 'walk'; this.cd = Math.max(this.cd, 0.3); }
   }
 
   die(o) { deathBurst(this); super.die(o); }

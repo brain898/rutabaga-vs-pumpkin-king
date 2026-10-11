@@ -10,6 +10,7 @@ import { floatText } from '../core/fx.js';
 import { setupPickups } from './pickups.js';
 import { Breakable } from './breakables.js';
 import { setupObstacleFx } from './obstacle-fx.js';
+import { softGlow, groundShadow, scatterDecals, setupNight } from './scenery.js';
 import { BREAKABLE_DROPS } from '../config/room.js';
 
 /** 三面墙，门按这个顺序分配 */
@@ -51,9 +52,12 @@ export function buildRoom(scene, info) {
   if (!hasOwnGround && R.groundTint[info.ground] !== undefined) ground.setTint(R.groundTint[info.ground]);
 
   // 栅栏柱上的芜菁甘蓝灯：叠一圈暖色光晕，轻轻闪
+  // lights：夜色层上要点亮的光源（美术 v4，见 scenery.js 的 setupNight）
+  const lights = [];
   const lampKey = hasOwnGround ? info.ground : 'ground_level1';
   for (const [u, v] of R.lamps[lampKey] || []) {
     const lx = bounds.left + (u - gi.x0) * gw, ly = bounds.top + (v - gi.y0) * gh;
+    lights.push({ x: lx, y: ly, r: cells(R.lampGlow.radius) * 1.15 });
     const glow = softGlow(scene, lx, ly, cells(R.lampGlow.radius) * 2, R.lampGlow.color, R.lampGlow.alpha).setDepth(DEPTH.ground + 1);
     scene.tweens.add({
       targets: glow, alpha: R.lampGlow.alpha * 0.6, scale: glow.scaleX * 0.92, duration: 700 + Math.random() * 600,
@@ -88,12 +92,21 @@ export function buildRoom(scene, info) {
     const bw = cells(def.body[0]), bh = cells(def.body[1]);
     const zone = scene.add.zone(x, y - bh / 2, bw, bh);
     ctx.groups.solids.add(zone);
-    obstacles.push({ key: o.key, x, y, w: bw, h: bh, img, zone });
+    const shadow = groundShadow(scene, x, y, bw, bh);
+    if (def.light) lights.push({ x: x + cells(def.light[0]), y: y + cells(def.light[1]), r: cells(def.light[2]) });
+    obstacles.push({ key: o.key, x, y, w: bw, h: bh, img, zone, shadow });
   }
   /** 当前所有挡路的东西（打碎的不算）的碰撞矩形，中心坐标 */
   const blockers = () => obstacles
     .filter((o) => !o.breakable || o.breakable.hittable)
     .map((o) => (o.breakable ? { x: o.breakable.x, y: o.breakable.y, w: o.breakable.w, h: o.breakable.h } : { x: o.x, y: o.y - o.h / 2, w: o.w, h: o.h }));
+
+  // ---------- 地面贴花、夜色 ----------
+  const decals = scatterDecals(scene, bounds, blockers(), [
+    ...Object.values(R.doors).map((d) => ({ x: cells(d.x), y: cells(d.y) })),
+    ...Object.values(R.entries).map((e) => ({ x: cells(e.x), y: cells(e.y) })),
+  ], info);
+  const night = setupNight(scene, info, lights);
 
   // ---------- 门 ----------
   const entry = info.entry || 'bottom';
@@ -213,6 +226,8 @@ export function buildRoom(scene, info) {
   return {
     bounds,
     obstacles,
+    decals,
+    night,
     pickups,
     freeWalls,
     special,
@@ -256,6 +271,7 @@ export function buildRoom(scene, info) {
       pickups.update(dt);
       fx.update(dt);
       special?.update(dt);
+      night.update(dt);
     },
   };
 }
@@ -296,9 +312,19 @@ function doorBadge(scene, wall, g, node, bounds) {
   ic.setScale(30 / Math.max(info.w, info.h));
   if (k === 'elite' || k === 'guard') ic.setTint(0xff8a8a);
   const w = Math.max(54, t.width + 14), h = 34 + t.height;
-  const bg = scene.add.graphics();
-  bg.fillStyle(0x1d140f, 0.78).fillRoundedRect(-w / 2, -20, w, h, 8).lineStyle(2, 0x6b3f22, 1).strokeRoundedRect(-w / 2, -20, w, h, 8);
-  const c = scene.add.container(x, y, [bg, ic, t]).setDepth(DEPTH.hud - 40).setAlpha(0.82);
+  // 木牌（美术 v4）：宝箱、老虎机挂金钉木牌，精英、守卫、Boss 挂裂开的荆棘木牌，其余挂普通木牌。
+  // 木牌图上方 SIGN_ROPE 是挂绳，下面是板子；板子盖住图标和文字那一块。没有图时退回深色圆角框
+  const signKey = k === 'treasure' || k === 'slots' ? 'sign_treasure' : k === 'elite' || k === 'guard' || k === 'boss' ? 'sign_elite' : 'sign_plain';
+  let bg;
+  if (hasImage(scene, signKey)) {
+    const SIGN_ROPE = 0.24, bw = w + 30, bh = h + 14;
+    bg = scene.add.image(0, -20 + h / 2, signKey).setOrigin(0.5, SIGN_ROPE + (1 - SIGN_ROPE) / 2)
+      .setDisplaySize(bw, bh / (1 - SIGN_ROPE));
+  } else {
+    bg = scene.add.graphics();
+    bg.fillStyle(0x1d140f, 0.78).fillRoundedRect(-w / 2, -20, w, h, 8).lineStyle(2, 0x6b3f22, 1).strokeRoundedRect(-w / 2, -20, w, h, 8);
+  }
+  const c = scene.add.container(x, y, [bg, ic, t]).setDepth(DEPTH.hud - 40).setAlpha(0.92);
   scene.tweens.add({ targets: ic, y: -3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   return {
     container: c,
@@ -429,15 +455,7 @@ function floorHints(scene) {
   mk(GAME_W / 2, cells(7.1), 'Clear the room, then pick a door. Beat the clock to midnight!', 13, '#bfae98');
 }
 
-/** 柔边光晕：径向渐变贴图（只生成一次）+ 叠加混合 */
-export function softGlow(scene, x, y, size, color, alpha) {
-  if (!scene.textures.exists('room_glow')) {
-    const c = scene.textures.createCanvas('room_glow', 128, 128), g = c.context.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.context.fillStyle = g; c.context.fillRect(0, 0, 128, 128); c.refresh();
-  }
-  return scene.add.image(x, y, 'room_glow').setDisplaySize(size, size).setTint(color).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
-}
+export { softGlow };
 
 /** 屏幕中间短暂显示关卡名（每关第 1 间） */
 function showLevelBanner(scene, info) {

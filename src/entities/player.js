@@ -7,7 +7,8 @@ import { sfx } from '../core/sfx.js';
 import { run } from '../core/run-state.js';
 import { bus, EV, listen } from '../core/events.js';
 import { ActorView } from '../core/actor-view.js';
-import { tex, imageInfo } from '../core/assets.js';
+import { tex, imageInfo, rollAnim } from '../core/assets.js';
+import { playFx } from '../core/fx-anim.js';
 import { createWeapon } from '../core/registry.js';
 import { damageNumber, shake, hurtArc } from '../core/fx.js';
 
@@ -178,7 +179,11 @@ export class Player {
     this.dodgeT -= dt;
     this.body.body.setVelocity(this.dodgeVx, this.dodgeVy);
     const k = Phaser.Math.Clamp(1 - this.dodgeT / D.dur, 0, 1);
-    this.view.fxRot = this.dodgeSpin * Phaser.Math.Easing.Quadratic.Out(k);
+    if (rollAnim(this.view.baseKey)) {
+      // 有翻滚帧（美术 v4）：收身 → 滚 A → 滚 B → 落地，按翻滚进度切帧，身体不再整体转圈
+      this.view.rollFrame = k < 0.16 ? 0 : k < 0.5 ? 1 : k < 0.84 ? 2 : 3;
+      this.view.fxRot = 0;
+    } else this.view.fxRot = this.dodgeSpin * Phaser.Math.Easing.Quadratic.Out(k);
     this.ghostT -= dt;
     if (this.ghostT <= 0) { this.ghost(); this.ghostT = 0.035; }
     this.view.setAlpha(1);
@@ -186,6 +191,7 @@ export class Player {
     this.weaponSprite.setVisible(false);
     if (this.dodgeT <= 0) {
       this.view.fxRot = 0;
+      this.view.rollFrame = null;
       this.body.body.setVelocity(0, 0);
       this.view.squash(1.18, 0.84, 160);
       this.dust(3);
@@ -204,6 +210,8 @@ export class Player {
   /** 脚下扬起几团土 */
   dust(n) {
     const sc = this.scene, x = this.x, y = this.y + this.radius;
+    // 有尘土特效帧（美术 v4）就播一团，大小随 n
+    if (playFx(sc, 'fx_dust', x, y + 2, cells(0.5 + n * 0.12), { depth: y - 1, origin: [0.5, 0.85], flip: this.faceX < 0 })) return;
     for (let i = 0; i < n; i++) {
       const c = sc.add.circle(x + Phaser.Math.Between(-14, 14), y + Phaser.Math.Between(-4, 4), 5 + Math.random() * 5, 0xc9a77a, 0.7).setDepth(y - 1);
       sc.tweens.add({ targets: c, x: c.x + Phaser.Math.Between(-22, 22), y: c.y - 6 - Math.random() * 10, scale: 1.8, alpha: 0, duration: 380 + Math.random() * 200, ease: 'Quad.Out', onComplete: () => c.destroy() });

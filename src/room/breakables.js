@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { bus } from '../core/events.js';
+import { groundShadow } from './scenery.js';
 
 const HIT_GUARD = 0.08; // 秒，同一件东西两次受击的最短间隔（防止一次挥砍/穿透弹道连扣好几下）
 
@@ -36,6 +37,7 @@ export class Breakable {
     const img = (this.img = scene.add.image(o.x, o.y, tex(scene, key)).setOrigin(0.5, 0.95));
     this.baseScale = cells(def.width) / (imageInfo(key)?.w || img.width);
     img.setScale(this.baseScale).setDepth(o.y);
+    this.shadow = groundShadow(scene, o.x, o.y, this.w, this.h);
 
     // 碰撞块：脚下一块看不见的矩形，zone.entity 指回自己
     const zone = (this.zone = scene.add.zone(this.x, this.y, this.w, this.h));
@@ -63,6 +65,10 @@ export class Breakable {
       if (!img.active) return;
       img.clearTint();
       const hurt = 1 - this.hp / this.maxHits;
+      // 打掉一半耐久换成「打坏」的图（美术 v4，`<key>_hit`），有图就不再压暗
+      const hitKey = `${this.key}_hit`;
+      if (this.hp <= this.maxHits / 2 && img.texture.key !== hitKey && s.textures.exists(hitKey)) img.setTexture(hitKey);
+      if (img.texture.key === hitKey) return;
       if (hurt > 0) { const c = Math.round(255 - 60 * hurt); img.setTint(Phaser.Display.Color.GetColor(c, c - 8, c - 18)); }
     });
     const dir = angle === undefined ? (Math.random() < 0.5 ? -1 : 1) : Math.cos(angle) >= 0 ? 1 : -1;
@@ -105,6 +111,7 @@ export class Breakable {
     const puff = s.add.circle(this.x, this.y, this.w * 0.35, 0xe9d7b0, 0.55).setDepth(this.footY + 1);
     s.tweens.add({ targets: puff, radius: this.w * 0.9, alpha: 0, duration: 340, ease: 'Cubic.Out', onComplete: () => puff.destroy() });
     // 图本身：压扁散开消失，不留残骸
+    s.tweens.add({ targets: this.shadow, alpha: 0, duration: 220, onComplete: () => this.shadow.destroy() });
     s.tweens.killTweensOf(this.img);
     s.tweens.add({ targets: this.img, scaleX: this.baseScale * 1.25, scaleY: this.baseScale * 0.3, alpha: 0, duration: 140, ease: 'Quad.Out', onComplete: () => this.img.destroy() });
     this.hooks.onBreak?.(this);

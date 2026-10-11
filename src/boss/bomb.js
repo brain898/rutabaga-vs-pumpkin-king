@@ -7,6 +7,7 @@ import { tex, imageInfo } from '../core/assets.js';
 import { DEPTH } from '../core/actor-view.js';
 import { telegraphCircle, burst, shake } from '../core/fx.js';
 import { bossSfx } from './sfx.js';
+import { playFx } from '../core/fx-anim.js';
 
 export class PumpkinBomb {
   /**
@@ -88,9 +89,10 @@ export class PumpkinBomb {
     // 判定：主角身体边缘进入红圈就算
     const p = this.boss.player;
     if (p && !p.dead && Math.hypot(p.x - x, p.y - y) - p.radius <= R) p.hurt(this.boss.dmg(CONFIG.boss.bomb.dmg), x, y);
-    burst(scene, x, y, 0xff5a1f, 16);
-    burst(scene, x, y - 10, 0xffd36b, 10);
-    const flash = scene.add.circle(x, y, R, 0xffb040, 0.55).setDepth(DEPTH.hud - 25);
+    const anim = playFx(scene, 'fx_explosion', x, y - R * 0.25, R * 2.5);
+    burst(scene, x, y, 0xff5a1f, anim ? 8 : 16);
+    if (!anim) burst(scene, x, y - 10, 0xffd36b, 10);
+    const flash = scene.add.circle(x, y, R, 0xffb040, anim ? 0.3 : 0.55).setDepth(DEPTH.hud - 25);
     scene.tweens.add({ targets: flash, alpha: 0, scale: 1.15, duration: 260, onComplete: () => flash.destroy() });
     const ring = scene.add.circle(x, y, R * 0.3).setStrokeStyle(5, 0xffe08a).setDepth(DEPTH.hud - 25);
     scene.tweens.add({ targets: ring, radius: R * 1.05, alpha: 0, duration: 320, ease: 'Cubic.Out', onComplete: () => ring.destroy() });

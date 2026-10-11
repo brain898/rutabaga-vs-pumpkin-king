@@ -6,7 +6,8 @@
 // 左右换向时横向收窄再展开（翻纸片）；开了 dust 的角色落脚扬土；fxRot 让身体绕中心转（主角翻滚）。
 import Phaser from 'phaser';
 import { cells, CONFIG } from '../config/index.js';
-import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand } from './assets.js';
+import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand, idleAnim, rollAnim } from './assets.js';
+import { playFx } from './fx-anim.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
 
@@ -43,6 +44,8 @@ export class ActorView {
     this.attackFrame = null;
     /** 绕身体中心的额外旋转（弧度），主角翻滚用 */
     this.fxRot = 0;
+    /** 翻滚帧（美术 v4）：null = 不在翻滚；0～3 = 显示翻滚动画第几帧（收身、滚 A、滚 B、落地），由 player 按翻滚进度驱动 */
+    this.rollFrame = null;
     // 手感层的状态：前倾角、上一帧是否在走、转身计时、果冻弹簧（jy 竖直拉伸量、jv 速度）、走到第几步
     this.lean = 0;
     this.wasMoving = false;
@@ -101,8 +104,17 @@ export class ActorView {
     let sx = 1, sy = 1, oy = 0, rot = 0;
     const walkKey = this.walkKey;
     const atkKey = this.attackFrame != null ? attackAnim(this.baseKey, this.dir) : null;
+    const rollKey = this.rollFrame != null ? rollAnim(this.baseKey) : null;
     if (this.lying) {
       // 躺下后不动
+    } else if (rollKey) {
+      // 翻滚帧最优先：停掉别的动画，直接显示那一帧
+      const a = this.sprite.anims;
+      if (a.isPlaying) a.stop();
+      this.walkU = null;
+      this.walkInfo = null;
+      const f = Math.min(this.rollFrame, animInfo(rollKey).frames - 1);
+      if (this.sprite.texture.key !== rollKey || this.sprite.frame.name !== f) this.sprite.setTexture(rollKey, f);
     } else if (atkKey) {
       // 攻击帧优先于走路和站立：停掉走路动画，直接显示那一帧（攻击时移动照常，身体保持攻击姿势）
       const a = this.sprite.anims;
@@ -150,10 +162,11 @@ export class ActorView {
       rot = WALK_SWAY * 0.6 * Math.sin(this.t * Math.PI * 2) * this.facing;
     } else {
       this.stepIdx = null;
-      this.showIdle(walkKey);
-      const b = Math.sin(this.t * Math.PI * 1.6);
-      sy = 1 + 0.025 * b;
-      sx = 1 - 0.012 * b;
+      const idleAnimated = this.showIdle(walkKey);
+      // 有待机动画时呼吸已经画在帧里，代码只叠一点
+      const b = Math.sin(this.t * Math.PI * 1.6), k = idleAnimated ? 0.35 : 1;
+      sy = 1 + 0.025 * b * k;
+      sx = 1 - 0.012 * b * k;
     }
     // 手感层叠上去：果冻拉伸（竖着拉长时横着变窄）、转身收窄、前倾
     if (!this.lying) {
@@ -205,21 +218,30 @@ export class ActorView {
     else if (ay > ax * 1.2 || this.dir !== 'side') this.dir = dy < 0 ? 'up' : 'down';
   }
 
-  /** 站着不动：正面用站立单图；背面、侧面有动画就用那条动画的站立帧 */
+  /** 站着不动：正面有待机动画就循环播（返回 true），没有用站立单图；背面、侧面有动画就用那条动画的站立帧 */
   showIdle(walkKey) {
     const a = this.sprite.anims;
-    if (a.isPlaying) a.stop();
     this.walkU = null;
     this.walkInfo = null;
+    const idle = this.dir === 'down' ? idleAnim(this.baseKey) : null;
+    if (idle) {
+      if (a.currentAnim?.key !== idle || !a.isPlaying) { this.sprite.play(idle); a.timeScale = 1; }
+      return true;
+    }
+    if (a.isPlaying) a.stop();
     const info = walkKey && this.dir !== 'down' && walkKey.endsWith('_' + this.dir) ? animInfo(walkKey) : null;
     if (info) {
       if (this.sprite.texture.key !== walkKey || this.sprite.frame.name !== info.idleFrame) this.sprite.setTexture(walkKey, info.idleFrame);
     } else if (this.sprite.texture.key !== this.texKey) this.sprite.setTexture(this.texKey);
   }
 
-  /** 落脚扬起的小土团 */
+  /** 落脚扬起的小土团：有尘土特效帧就播一个小的，没有用代码画的圆点 */
   puff(x, y) {
     const sc = this.scene;
+    if (sc.anims.exists('fx_dust')) {
+      playFx(sc, 'fx_dust', x - this.facing * this.canvasPx * 0.12, y + 2, this.canvasPx * 0.42, { depth: y - 1, alpha: 0.75, origin: [0.5, 0.85], flip: this.facing < 0 });
+      return;
+    }
     for (let i = 0; i < 2; i++) {
       const c = sc.add.circle(x + (Math.random() - 0.5) * this.canvasPx * 0.3, y - 2, 3 + Math.random() * 3, 0xc9a77a, 0.6).setDepth(y - 1);
       sc.tweens.add({ targets: c, x: c.x + (Math.random() - 0.5) * 20 - this.facing * 8, y: c.y - 4 - Math.random() * 6, scale: 1.7, alpha: 0, duration: 320, ease: 'Quad.Out', onComplete: () => c.destroy() });

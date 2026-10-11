@@ -28,7 +28,10 @@ function walkFps(frames) {
 export function registerAnims(scene) {
   for (const [k, v] of Object.entries(manifest.anims)) {
     if (scene.anims.exists(k)) continue;
-    scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: v.frames - 1 }), frameRate: walkFps(v.frames), repeat: -1 });
+    // 特效播一次；待机慢放循环；其余（走路）按帧数取帧率循环
+    const fx = v.kind === 'fx', idle = v.kind === 'idle';
+    const frameRate = fx ? v.fps : idle ? CONFIG.anim.idleFps : walkFps(v.frames);
+    scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: v.frames - 1 }), frameRate, repeat: fx ? 0 : -1 });
   }
   if (!scene.textures.exists(MISSING)) {
     const g = scene.make.graphics({ x: 0, y: 0 }, false);
@@ -67,6 +70,15 @@ export function walkAnim(baseKey, variant = '', dir = 'down') {
  */
 export function attackAnim(baseKey, dir = 'down') {
   for (const k of [`${baseKey}_attack${dir && dir !== 'down' ? '_' + dir : ''}`, `${baseKey}_attack`]) if (manifest.anims[k]) return k;
+  return null;
+}
+
+/** 角色的待机动画 key（美术 v4，只有正面），没有返回 null */
+export function idleAnim(baseKey) { return manifest.anims[`${baseKey}_idle`] ? `${baseKey}_idle` : null; }
+
+/** 角色的翻滚动画 key（美术 v4，侧面朝右，朝左镜像），没有返回 null */
+export function rollAnim(baseKey) {
+  for (const k of [`${baseKey}_roll_side`, `${baseKey}_roll`]) if (manifest.anims[k]) return k;
   return null;
 }
 

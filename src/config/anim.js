@@ -33,4 +33,6 @@ export const ANIM = {
    * 例如 hero_attack_side: [[0.62, 0.48], [0.7, 0.55], null, [0.58, 0.6]]，null 表示用脚本读出的值。
    */
   attackHands: {},
+  /** 待机动画帧率（美术 v4，主角正面 4 帧：呼吸、眨眼、烛光明暗） */
+  idleFps: 4,
 };
