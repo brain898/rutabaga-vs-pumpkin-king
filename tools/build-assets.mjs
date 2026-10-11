@@ -279,6 +279,42 @@ async function writePNG(img, name) {
   return file;
 }
 
+// 劈开相邻帧时，邻居帧的骨头尖这类边角可能留下几个像素的碎屑（和主体之间有缝）：
+// 把实心面积不到最大连通块 2% 的游离小块抹掉。只对劈开过的图集用，别的图集里的火星、碎片是故意保留的。
+function dropSpecks(img) {
+  const { data, width: w, height: h } = img;
+  const lab = new Int32Array(w * h).fill(-1), sizes = [], cells = [];
+  for (let s = 0; s < w * h; s++) {
+    if (lab[s] >= 0 || data[s * 4 + 3] <= 128) continue;
+    const id = sizes.length, st = [s], mem = [];
+    lab[s] = id;
+    while (st.length) {
+      const p = st.pop(); mem.push(p);
+      const x = p % w, y = (p / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q = yy * w + xx;
+        if (lab[q] < 0 && data[q * 4 + 3] > 128) { lab[q] = id; st.push(q); }
+      }
+    }
+    sizes.push(mem.length); cells.push(mem);
+  }
+  const big = Math.max(0, ...sizes);
+  sizes.forEach((n, id) => {
+    if (n >= big * 0.02) return;
+    for (const p of cells[id]) {
+      const x = p % w, y = (p / w) | 0;
+      // 连同周围 3 像素内的半透明边一起抹掉
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && lab[yy * w + xx] < 0) data[(yy * w + xx) * 4 + 3] = 0;
+      }
+      data[p * 4 + 3] = 0;
+    }
+  });
+}
+
 // ---------- 连通区域切图 ----------
 // 图集里物件间距只有 5～40 像素，有的还被半透明描边粘在一起，所以：
 // 1. 按 2×2 降采样，只用实心像素（alpha > 128）找 8 连通区域；
@@ -296,32 +332,92 @@ function components(img, expected, order, rows = 2) {
       if (a > 4) soft[p] = 1;
     }
   }
-  const label = new Int32Array(gw * gh).fill(-1);
-  const comps = [];
-  for (let s = 0; s < gw * gh; s++) {
-    if (!mask[s] || label[s] >= 0) continue;
-    const c = { id: comps.length, x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 };
-    const st = [s]; label[s] = c.id;
-    while (st.length) {
-      const p = st.pop(), x = p % gw, y = (p / gw) | 0;
-      c.n++; c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
-        const q = yy * gw + xx;
-        if (mask[q] && label[q] < 0) { label[q] = c.id; st.push(q); }
+  // 8 连通区域标记；cut 是一组要在 mask 里抹掉的整行 / 整列（降采样坐标），用来把粘在一起的相邻帧劈开
+  const labelAll = (cutRows, cutCols) => {
+    const m = mask.slice();
+    for (const y of cutRows) for (let x = 0; x < gw; x++) m[y * gw + x] = 0;
+    for (const x of cutCols) for (let y = 0; y < gh; y++) m[y * gw + x] = 0;
+    const lab = new Int32Array(gw * gh).fill(-1), cs = [];
+    for (let s = 0; s < gw * gh; s++) {
+      if (!m[s] || lab[s] >= 0) continue;
+      const c = { id: cs.length, x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 };
+      const st = [s]; lab[s] = c.id;
+      while (st.length) {
+        const p = st.pop(), x = p % gw, y = (p / gw) | 0;
+        c.n++; c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+          const q = yy * gw + xx;
+          if (m[q] && lab[q] < 0) { lab[q] = c.id; st.push(q); }
+        }
       }
+      cs.push(c);
     }
-    comps.push(c);
+    return { lab, cs };
+  };
+  let { lab: label, cs: comps } = labelAll([], []);
+  // 相邻两帧的边角粘在一起（16 帧版相邻帧间隙很小）会让区域数少于 expected：
+  // 在每条行 / 列分界线附近（±25%）找实心像素最少的一行 / 一列抹掉，再重新标记
+  let cutUsed = false;
+  if (order === 'grid' && comps.length < expected) {
+    const cols = Math.round(expected / rows);
+    const valley = (n, len, count) => {
+      const out = [];
+      for (let k = 1; k < n; k++) {
+        const mid = Math.round((len * k) / n), win = Math.round(len / n * 0.25);
+        let best = mid, bv = Infinity;
+        for (let i = mid - win; i <= mid + win; i++) {
+          let v = 0;
+          for (let j = 0; j < count; j++) v += count === gw ? mask[i * gw + j] : mask[j * gw + i];
+          if (v < bv) { bv = v; best = i; }
+        }
+        out.push(best);
+      }
+      return out;
+    };
+    const cutRows = valley(rows, gh, gw), cutCols = valley(cols, gw, gh);
+    const r = labelAll(cutRows, cutCols);
+    if (r.cs.length >= expected) { label = r.lab; comps = r.cs; cutUsed = true; }
   }
   const main = comps.slice().sort((a, b) => b.n - a.n).slice(0, expected);
   const owner = new Int32Array(comps.length).fill(-1);
   main.forEach((m, i) => { owner[m.id] = i; m.members = [m.id]; });
   const gap = (a, b) => Math.max(0, a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+  // 劈开过的图：劈线两侧的碎片（比如被劈掉的骨头尖）要按像素距离归给最近的主体，用包围盒距离会把它判给隔壁帧。
+  // 从所有主体的实心像素向外逐层扩散（8 邻域，60 像素内），记下每个格子最先被谁够到
+  let reach = null;
+  if (cutUsed) {
+    reach = new Int32Array(gw * gh).fill(-1);
+    let fr = [];
+    for (let p = 0; p < gw * gh; p++) if (label[p] >= 0 && owner[label[p]] >= 0) { reach[p] = owner[label[p]]; fr.push(p); }
+    for (let step = 0; step < 60 / f && fr.length; step++) {
+      const nx = [];
+      for (const p of fr) {
+        const x = p % gw, y = (p / gw) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+          const q = yy * gw + xx;
+          if (reach[q] < 0) { reach[q] = reach[p]; nx.push(q); }
+        }
+      }
+      fr = nx;
+    }
+  }
   for (const c of comps) {
     if (owner[c.id] >= 0) continue;
     let best = -1, bd = 60 / f;
-    main.forEach((m, i) => { const d = gap(c, m); if (d <= bd) { bd = d; best = i; } });
+    if (reach) {
+      // 碎片自己的像素最先被哪个主体够到，就归谁（先到先得 = 像素距离最近）
+      const votes = new Map();
+      for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
+        const q = y * gw + x;
+        if (label[q] === c.id && reach[q] >= 0) votes.set(reach[q], (votes.get(reach[q]) || 0) + 1);
+      }
+      let bv = 0;
+      for (const [i, v] of votes) if (v > bv) { bv = v; best = i; }
+    } else main.forEach((m, i) => { const d = gap(c, m); if (d <= bd) { bd = d; best = i; } });
     if (best >= 0) {
       const m = main[best];
       owner[c.id] = best; m.members.push(c.id);
@@ -366,6 +462,7 @@ function components(img, expected, order, rows = 2) {
       img.data.copy(out, (y * g.rect.w + x) * 4, (sy * img.width + sx) * 4, (sy * img.width + sx) * 4 + 4);
     }
     const piece = { data: out, width: g.rect.w, height: g.rect.h };
+    if (cutUsed) dropSpecks(piece);
     return crop(piece, bbox(piece));
   });
 }
