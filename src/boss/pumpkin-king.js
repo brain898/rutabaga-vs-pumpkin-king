@@ -1,8 +1,26 @@
-// 南瓜王（占位版）。负责人：子 agent C，按 v2 第五节把招式做完整。
-// 占位版只做到：大体型、慢慢走向玩家、血量低于 20% 换二阶段立绘、发 BOSS_HP / BOSS_PHASE 事件，让第 9 间能打通。
-import { CONFIG } from '../config/index.js';
+// 南瓜王（v2 第五节）。负责人：子 agent C。
+// 出招循环：玩家远时按 pattern（冲撞 → 冲撞 → 砸南瓜）循环，玩家在 nearDist 内时优先践踏；每招之间间隔 gap 秒，间隔里慢慢走向玩家。
+// 血量 ≤ enrageAt 进狂暴：换二阶段立绘、吼一声，循环换成 patternEnraged，间隔 gapEnraged，蓄力变短，冲撞没撞到不停顿，一次扔两个南瓜。
+// 身体接触不扣血，只有招式扣血；不吃击退；和玩家互相穿过。死亡时房间里其余的怪一起消失，播 1.3 秒左右的爆炸演出。
+//
+// 状态（this.state）：gap 招式间隔 / roar 进狂暴吼叫 / chargeWind 冲撞蓄力 / chargeGo 冲撞中 / stun 冲撞没撞到发呆 /
+//                    recover 收势 / bomb 扔南瓜 / stomp 践踏（蓄力、跳起、砸地、收势都在里面）
+import Phaser from 'phaser';
+import { CONFIG, cells } from '../config/index.js';
 import { bus, EV } from '../core/events.js';
 import { Enemy } from '../entities/enemy.js';
+import { DEPTH } from '../core/actor-view.js';
+import { telegraphLine, telegraphCircle, burst, shake, hitstop, floatText } from '../core/fx.js';
+import { PumpkinBomb } from './bomb.js';
+import { bossSfx } from './sfx.js';
+
+const RED = { r: 255, g: 90, b: 90 };
+const WHITE = { r: 255, g: 255, b: 255 };
+/** 白 → 红的插值颜色（蓄力泛红用），k 0～1 */
+function redTint(k) {
+  const c = Phaser.Display.Color.Interpolate.ColorWithColor(WHITE, RED, 100, Phaser.Math.Clamp(k, 0, 1) * 100);
+  return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
+}
 
 export class PumpkinKing extends Enemy {
   constructor(scene, x, y, opts) {
@@ -13,24 +31,431 @@ export class PumpkinKing extends Enemy {
     });
     this.phase = 1;
     this.knockbackable = false;
-    this.solidToPlayer = false; // 身体接触不扣血，也不互相推挤
+    this.solidToPlayer = false; // 身体接触不扣血（contactDamage 0），也不互相推挤
     this.showHpBar = false;     // 用顶部的 Boss 血条
+    this.pi = 0;                // 出招循环里下一招的下标
+    this.warns = [];            // 当前的预警（telegraphLine / telegraphCircle），onDestroy 清掉
+    this.bombs = [];            // 场上的南瓜炸弹
+    this.pendingRoar = false;
+    this.gapLeft = 0;
+    this.stars = null;          // 冲撞撞墙后头顶转的小星星
+    this.dustT = 0;
     bus.emit(EV.BOSS_HP, { hp: this.hp, maxHp: this.maxHp });
   }
 
-  think() {
-    if (this.distToPlayer() > this.radius + this.player.radius + 20) this.moveToward(this.player.x, this.player.y, 1);
-    else this.stop();
+  get cfg() { return CONFIG.boss; }
+  get enraged() { return this.phase === 2; }
+
+  onSpawned() { this.enterGap(this.cfg.firstDelay); }
+
+  // ---------------------------------------------------------------- 主循环
+
+  think(dt) {
+    // 炸弹自己计时（和 Boss 一样，顿帧时暂停）
+    for (const b of this.bombs) b.update(dt);
+    if (this.bombs.some((b) => b.done)) this.bombs = this.bombs.filter((b) => !b.done);
+
+    const p = this.player;
+    this.seeThrough(p);
+    if (p.dead) { this.stop(); return; }
+    this.t -= dt;
+    switch (this.state) {
+      case 'gap': this.thinkGap(dt); break;
+      case 'roar': this.stop(); if (this.t <= 0) this.endRoar(); break;
+      case 'chargeWind': this.thinkChargeWind(); break;
+      case 'chargeGo': this.thinkChargeGo(dt); break;
+      case 'stun': this.stop(); this.drawStars(); if (this.t <= 0) this.enterGap(); break;
+      case 'recover':
+      case 'bomb': this.stop(); this.faceX = Math.cos(this.angleToPlayer()); if (this.t <= 0) this.enterGap(); break;
+      case 'stomp': this.thinkStomp(dt); break;
+      default: this.enterGap(this.cfg.firstDelay); // 'idle'（出生刚结束）
+    }
   }
+
+  /** 进入招式间隔。sec 不传 = 按阶段的 gap */
+  enterGap(sec) {
+    this.clearPose();
+    this.state = 'gap';
+    this.t = sec ?? (this.enraged ? this.cfg.gapEnraged : this.cfg.gap);
+    if (this.pendingRoar) this.startRoar();
+  }
+
+  thinkGap() {
+    const c = this.cfg;
+    // 离得很远时慢慢走近，但停在 walkStopDist 外，不主动走进「靠近」范围（否则站着不动的玩家永远只会看到践踏）
+    if (c.walkSpd > 0 && this.distToPlayer() > cells(c.walkStopDist)) this.moveToward(this.player.x, this.player.y, c.walkSpd);
+    else { this.stop(); this.faceX = Math.cos(this.angleToPlayer()); }
+    if (this.t <= 0) this.nextMove();
+  }
+
+  /** 选下一招：近处优先践踏（不推进循环），否则按循环出招 */
+  nextMove() {
+    const c = this.cfg;
+    const stompNear = this.enraged ? c.stompWhenNearEnraged : c.stompWhenNear;
+    if (stompNear && this.distToPlayer() <= cells(c.nearDist)) { this.startStomp(); return; }
+    const pat = this.enraged ? c.patternEnraged : c.pattern;
+    const move = pat[this.pi % pat.length];
+    this.pi++;
+    if (move === 'charge') this.startCharge();
+    else if (move === 'bomb') this.startBomb();
+    else if (move === 'stomp') this.startStomp();
+    else this.enterGap();
+  }
+
+  // ---------------------------------------------------------------- 狂暴
 
   takeHit(amount, o) {
     super.takeHit(amount, o);
     bus.emit(EV.BOSS_HP, { hp: Math.max(0, this.hp), maxHp: this.maxHp });
-    if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp * CONFIG.boss.enrageAt) {
-      this.phase = 2;
-      this.view.setTexture(CONFIG.display.boss.textureEnraged);
-      bus.emit(EV.BOSS_PHASE, { phase: 2 });
+    if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp * this.cfg.enrageAt) this.enrage();
+  }
+
+  enrage() {
+    this.phase = 2;
+    this.view.setTexture(CONFIG.display.boss.textureEnraged);
+    bus.emit(EV.BOSS_PHASE, { phase: 2 });
+    this.pi = 0;
+    this.pendingRoar = true;
+    // 正在间隔里就马上吼；正在出招就等这一招结束
+    if (this.state === 'gap') { this.gapLeft = this.t; this.startRoar(); }
+  }
+
+  startRoar() {
+    if (this.state === 'gap') this.gapLeft = Math.max(0, this.t);
+    this.pendingRoar = false;
+    this.state = 'roar';
+    this.t = this.cfg.enrageRoar;
+    this.stop();
+    this.view.jitter = 4;
+    this.view.setBaseTint(0xff7a7a);
+    this.view.squash(1.25, 0.8, 260);
+    shake(this.scene, 0.5, 450);
+    burst(this.scene, this.x, this.y - this.radius, 0xb04aff, 18);
+    floatText(this.scene, this.x, this.y - cells(CONFIG.display.boss.canvas) * 0.75, 'ENRAGED!', '#ff6a5a');
+    bossSfx.roar();
+  }
+
+  endRoar() {
+    this.clearPose();
+    this.state = 'gap';
+    this.t = Math.min(this.gapLeft || this.cfg.gapEnraged, this.cfg.gapEnraged);
+  }
+
+  // ---------------------------------------------------------------- 冲撞
+
+  startCharge() {
+    const c = this.cfg.charge;
+    this.state = 'chargeWind';
+    this.windup = this.enraged ? c.windupEnraged : c.windup;
+    this.t = this.windup;
+    this.stop();
+    // 方向在蓄力开始时锁定
+    this.dir = this.angleToPlayer();
+    this.faceX = Math.cos(this.dir);
+    this.hitDone = false;
+    const len = this.chargeLength(this.dir);
+    const ex = this.x + Math.cos(this.dir) * len, ey = this.y + Math.sin(this.dir) * len;
+    // 提示条宽度 = Boss 碰撞直径，正好是会被撞到的范围
+    this.chargeWarn = this.addWarn(telegraphLine(this.scene, this.x, this.y, ex, ey, this.radius * 2, this.windup));
+    bossSfx.chargeWindup(this.windup);
+  }
+
+  /** 沿 dir 冲多远会停：撞到可活动范围边界或冲满 maxDist */
+  chargeLength(dir) {
+    const b = this.ctx.room.bounds, r = this.radius, x = this.x, y = this.y;
+    const cx = Math.cos(dir), cy = Math.sin(dir);
+    let L = cells(this.cfg.charge.maxDist);
+    if (cx > 1e-6) L = Math.min(L, (b.right - r - x) / cx);
+    else if (cx < -1e-6) L = Math.min(L, (b.left + r - x) / cx);
+    if (cy > 1e-6) L = Math.min(L, (b.bottom - r - y) / cy);
+    else if (cy < -1e-6) L = Math.min(L, (b.top + r - y) / cy);
+    return Math.max(0, L);
+  }
+
+  thinkChargeWind() {
+    this.stop();
+    this.scene.tweens.killTweensOf(this.view); // 蓄力时自己控制挤压，不让受击挤压打断
+    const k = 1 - Math.max(0, this.t) / this.windup;
+    this.view.setBaseTint(redTint(0.3 + 0.7 * k));
+    this.view.jitter = 1 + 3 * k;
+    // 往后缩一点蓄力
+    this.view.fxScaleX = 1 + 0.08 * k;
+    this.view.fxScaleY = 1 - 0.08 * k;
+    if (this.t <= 0) {
+      this.removeWarn(this.chargeWarn);
+      this.chargeWarn = null;
+      this.state = 'chargeGo';
+      this.travel = 0;
+      this.lastX = this.x;
+      this.lastY = this.y;
+      const c = this.cfg.charge, spd = this.enraged ? c.spdEnraged : c.spd;
+      this.chargeSpd = spd;
+      this.t = c.maxDist / spd + 0.6; // 保险：卡住了也会停
+      this.view.jitter = 0;
+      this.view.fxScaleX = 1;
+      this.view.fxScaleY = 1;
+      this.view.setBaseTint(0xff9a9a);
+      bossSfx.chargeGo();
     }
+  }
+
+  thinkChargeGo(dt) {
+    const c = this.cfg.charge, p = this.player;
+    this.travel += Math.hypot(this.x - this.lastX, this.y - this.lastY);
+    this.lastX = this.x;
+    this.lastY = this.y;
+    // 冲撞中碰到玩家扣血，一次冲撞只打一次（无敌帧、god 模式下也算撞到）
+    if (!this.hitDone && this.distToPlayer() < this.radius + p.radius) {
+      this.hitDone = true;
+      this.hurtPlayer(c.dmg);
+    }
+    const blk = this.body.body.blocked, cx = Math.cos(this.dir), cy = Math.sin(this.dir);
+    const hitWall = this.travel > 4 && ((blk.left && cx < -0.1) || (blk.right && cx > 0.1) || (blk.up && cy < -0.1) || (blk.down && cy > 0.1));
+    if (hitWall || this.travel >= cells(c.maxDist) || this.t <= 0) { this.endCharge(hitWall); return; }
+    this.moveAngle(this.dir, this.chargeSpd);
+    // 身后扬起尘土
+    this.dustT -= dt;
+    if (this.dustT <= 0) { this.dustT = 0.05; this.dust(this.x - cx * this.radius, this.y + this.radius * 0.8 - cy * this.radius); }
+  }
+
+  endCharge(hitWall) {
+    const c = this.cfg.charge;
+    this.stop();
+    this.view.setBaseTint(null);
+    if (hitWall) {
+      shake(this.scene, 0.3, 160);
+      this.view.squash(0.8, 1.15, 200);
+      burst(this.scene, this.x + Math.cos(this.dir) * this.radius, this.y + Math.sin(this.dir) * this.radius, 0x8a6a4a, 8);
+      bossSfx.thud();
+    }
+    if (this.hitDone) { this.state = 'recover'; this.t = c.recover; return; }
+    // 没撞到（含撞墙）：原地发呆，狂暴后不停顿
+    const stun = this.enraged ? c.missStunEnraged : c.missStun;
+    if (stun > 0) { this.state = 'stun'; this.t = stun; this.view.setBaseTint(0xc8c8e8); } else this.enterGap();
+  }
+
+  dust(x, y) {
+    const s = this.scene.add.ellipse(x, y, 18 + Math.random() * 14, 10 + Math.random() * 6, 0xb59a7a, 0.55).setDepth(y - 1);
+    this.scene.tweens.add({ targets: s, scale: 1.8, alpha: 0, y: y - 8, duration: 380, onComplete: () => s.destroy() });
+  }
+
+  /** 发呆时头顶转圈的小星星 */
+  drawStars() {
+    if (!this.stars) this.stars = this.scene.add.graphics();
+    const g = this.stars.clear().setDepth(this.y + this.radius + 2);
+    const hx = this.x, hy = this.y + this.radius * 0.9 - cells(CONFIG.display.boss.canvas) * 0.78;
+    const now = this.scene.time.now / 1000;
+    for (let i = 0; i < 3; i++) {
+      const a = now * 4 + (i * Math.PI * 2) / 3;
+      const sx = hx + Math.cos(a) * 50, sy = hy + Math.sin(a) * 14, r = 9, ri = 4;
+      const pts = [];
+      for (let j = 0; j < 8; j++) { const b = a * 0.5 + (j * Math.PI) / 4; const rr = j % 2 ? ri : r; pts.push({ x: sx + Math.cos(b) * rr, y: sy + Math.sin(b) * rr }); }
+      g.fillStyle(0xffe066, 1).lineStyle(2, 0x1a1020, 1);
+      g.fillPoints(pts, true).strokePoints(pts, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- 砸南瓜
+
+  startBomb() {
+    const c = this.cfg.bomb, p = this.player;
+    this.state = 'bomb';
+    this.t = c.throwTime;
+    this.stop();
+    this.faceX = Math.cos(this.angleToPlayer());
+    this.view.squash(0.88, 1.15, 220);
+    const n = this.enraged ? c.countEnraged : c.count;
+    const targets = [this.clampToRoom(p.x, p.y)];
+    // 第二个及以后：预判玩家移动方向（玩家位置 + 速度 × lead 秒），离第一个太近就往外推到 spread
+    const v = p.body.body.velocity;
+    for (let i = 1; i < n; i++) {
+      let tx = p.x + v.x * c.lead, ty = p.y + v.y * c.lead;
+      const prev = targets[0];
+      let dx = tx - prev.x, dy = ty - prev.y, dist = Math.hypot(dx, dy);
+      const minD = cells(c.spread);
+      if (dist < minD) {
+        const a = dist > 4 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2 + i * 2.1;
+        tx = prev.x + Math.cos(a) * minD;
+        ty = prev.y + Math.sin(a) * minD;
+      }
+      targets.push(this.clampToRoom(tx, ty));
+    }
+    for (const t of targets) this.bombs.push(new PumpkinBomb(this, t.x, t.y));
+    bossSfx.bombThrow();
+  }
+
+  clampToRoom(x, y) {
+    const b = this.ctx.room.bounds, m = cells(0.3);
+    return { x: Phaser.Math.Clamp(x, b.left + m, b.right - m), y: Phaser.Math.Clamp(y, b.top + m, b.bottom - m) };
+  }
+
+  // ---------------------------------------------------------------- 践踏
+
+  startStomp() {
+    const c = this.cfg.stomp;
+    this.state = 'stomp';
+    this.stopT = 0;
+    this.stompWind = this.enraged ? c.windupEnraged : c.windup;
+    this.stompAir = Math.min(c.air, this.stompWind * 0.5);
+    this.stompHit = false;
+    this.stompBlink = null;
+    this.t = c.total;
+    this.stop();
+    this.stompX = this.x;
+    this.stompY = this.y;
+    this.stompWarn = this.addWarn(telegraphCircle(this.scene, this.x, this.y, cells(c.radius), this.stompWind));
+    bossSfx.stompWindup(this.stompWind);
+  }
+
+  thinkStomp(dt) {
+    const c = this.cfg.stomp, v = this.view;
+    this.stop();
+    this.stopT += dt;
+    const st = this.stopT, wind = this.stompWind, air = this.stompAir, crouch = wind - air;
+    if (st < wind) this.scene.tweens.killTweensOf(v); // 蓄力和跳起时自己控制挤压，不让受击挤压打断
+    if (st < crouch) {
+      // 下蹲蓄力：越来越扁、越来越红、抖动
+      const k = st / crouch;
+      v.fxScaleX = 1 + 0.14 * k;
+      v.fxScaleY = 1 - 0.2 * k;
+      v.fxOffY = 0;
+      v.jitter = 1 + 3 * k;
+      v.setBaseTint(redTint(0.3 + 0.7 * k));
+    } else if (st < wind) {
+      // 跳在空中：先升后砸
+      const a = (st - crouch) / air;
+      const h = a < 0.65 ? Math.sin((a / 0.65) * Math.PI * 0.5) : 1 - ((a - 0.65) / 0.35) ** 2;
+      v.fxOffY = -cells(1.4) * h;
+      v.fxScaleX = 0.88;
+      v.fxScaleY = 1.15;
+      v.jitter = 0;
+      // 砸下前圈外再亮一道白边，提醒马上判定
+      if (!this.stompBlink) this.stompBlink = this.addWarn(this.blinkRing(this.stompX, this.stompY, cells(c.radius)));
+    } else if (!this.stompHit) {
+      this.stompImpact();
+    }
+    if (this.t <= 0) this.enterGap();
+  }
+
+  stompImpact() {
+    const c = this.cfg.stomp, v = this.view, scene = this.scene, p = this.player;
+    this.stompHit = true;
+    this.removeWarn(this.stompWarn);
+    this.removeWarn(this.stompBlink);
+    this.stompWarn = this.stompBlink = null;
+    v.fxOffY = 0;
+    v.jitter = 0;
+    v.setBaseTint(null);
+    v.squash(1.35, 0.7, 320);
+    const R = cells(c.radius), x = this.x, y = this.y;
+    if (!p.dead && Math.hypot(p.x - x, p.y - y) - p.radius <= R) p.hurt(this.dmg(c.dmg), x, y);
+    shake(scene, 0.8, 380);
+    hitstop(scene, 0.06);
+    const flash = scene.add.circle(x, y, R, 0xe83c3c, 0.4).setDepth(DEPTH.obstacleLow + 2);
+    scene.tweens.add({ targets: flash, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+    const ring = scene.add.circle(x, y, R * 0.4).setStrokeStyle(6, 0xf3e9dc).setDepth(DEPTH.obstacleLow + 2);
+    scene.tweens.add({ targets: ring, radius: R, alpha: 0, duration: 340, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      this.dust(x + Math.cos(a) * R * 0.6, y + this.radius * 0.8 + Math.sin(a) * R * 0.3);
+    }
+    burst(scene, x, y + this.radius * 0.8, 0x8a6a4a, 10);
+    bossSfx.boom(true);
+  }
+
+  /** 白色闪烁外圈（判定前的最后提醒） */
+  blinkRing(x, y, r) {
+    const g = this.scene.add.graphics().setDepth(DEPTH.obstacleLow + 2);
+    const ev = this.scene.time.addEvent({
+      delay: 50, loop: true,
+      callback: () => { g.clear(); if (Math.floor(this.scene.time.now / 80) % 2 === 0) g.lineStyle(5, 0xffffff, 0.95).strokeCircle(x, y, r); },
+    });
+    g.lineStyle(5, 0xffffff, 0.95).strokeCircle(x, y, r);
+    return { destroy: () => { ev.remove(); g.destroy(); } };
+  }
+
+  // ---------------------------------------------------------------- 工具
+
+  addWarn(w) { this.warns.push(w); return w; }
+  removeWarn(w) {
+    if (!w) return;
+    w.destroy();
+    this.warns = this.warns.filter((x) => x !== w);
+  }
+
+  /** 主角走到 Boss 身后（被大立绘挡住）时把 Boss 变半透明，玩家始终看得见自己 */
+  seeThrough(p) {
+    const cw = cells(CONFIG.display.boss.canvas), feet = this.y + this.radius * 0.9;
+    const behind = Math.abs(p.x - this.x) < cw * 0.32 && p.y < feet && p.y > feet - cw * 0.75;
+    this.view.setAlpha(behind ? 0.55 : 1);
+  }
+
+  /** 收起蓄力时的抖动、泛红、挤压、星星 */
+  clearPose() {
+    const v = this.view;
+    v.jitter = 0;
+    v.fxOffY = 0;
+    v.fxScaleX = 1;
+    v.fxScaleY = 1;
+    v.setBaseTint(null);
+    if (this.stars) { this.stars.destroy(); this.stars = null; }
+  }
+
+  // ---------------------------------------------------------------- 死亡
+
+  onZeroHp() { this.die({ drops: false }); }
+
+  die() {
+    if (!this.alive) return;
+    this.deathShow();
+    super.die({ drops: false });
+    // 房间里其余的怪（2 只骷髅）一起倒下，RoomScene 判定清场 → VICTORY
+    for (const e of this.ctx.enemies.slice()) if (e !== this && e.alive) e.die({ drops: false });
+  }
+
+  /** 死亡演出：复制一张立绘留在原地，连续爆几次，最后一声大爆炸后放大淡出。总时长 CONFIG.boss.death.time 秒 */
+  deathShow() {
+    const scene = this.scene, s = this.view.sprite, T = this.cfg.death.time * 1000;
+    const x = this.x, y = this.y, cw = cells(CONFIG.display.boss.canvas);
+    const corpse = scene.add.sprite(s.x, s.y, s.texture.key, s.frame.name)
+      .setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth);
+    corpse.setTintFill(0xffffff);
+    scene.time.delayedCall(90, () => corpse.active && corpse.setTint(0xff9a7a));
+    hitstop(scene, 0.15);
+    shake(scene, 0.7, 420);
+    bossSfx.boom(true);
+    const shakeTw = scene.tweens.add({ targets: corpse, x: s.x + 5, duration: 45, yoyo: true, repeat: -1 });
+    const pops = 6, popEnd = T * 0.7;
+    const colors = [0xff8a1f, 0xffd36b, 0xe83c3c];
+    for (let i = 0; i < pops; i++) {
+      scene.time.delayedCall((i * popEnd) / pops + 60, () => {
+        burst(scene, x + Phaser.Math.Between(-50, 50), y - Phaser.Math.Between(0, Math.round(cw * 0.5)), colors[i % 3], 10);
+        if (i % 2 === 0) { shake(scene, 0.3, 120); bossSfx.boom(false); }
+      });
+    }
+    scene.time.delayedCall(popEnd, () => {
+      shakeTw.stop();
+      burst(scene, x, y - cw * 0.2, 0xff8a1f, 26);
+      burst(scene, x, y - cw * 0.3, 0xffd36b, 18);
+      const flash = scene.add.circle(x, y - cw * 0.25, cw * 0.5, 0xfff2c0, 0.8).setDepth(DEPTH.hud - 30);
+      scene.tweens.add({ targets: flash, alpha: 0, scale: 1.6, duration: 320, onComplete: () => flash.destroy() });
+      shake(scene, 1, 380);
+      bossSfx.boom(true);
+      if (!corpse.active) return;
+      corpse.setTintFill(0xffffff);
+      scene.tweens.add({
+        targets: corpse, scaleX: s.scaleX * 1.2, scaleY: s.scaleY * 1.2, alpha: 0,
+        duration: T - popEnd, ease: 'Cubic.Out', onComplete: () => corpse.destroy(),
+      });
+    });
+  }
+
+  onDestroy() {
+    for (const w of this.warns) w.destroy();
+    this.warns = [];
+    for (const b of this.bombs) b.destroy();
+    this.bombs = [];
+    if (this.stars) { this.stars.destroy(); this.stars = null; }
   }
 }
 
