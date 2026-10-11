@@ -15,6 +15,11 @@ export const ROOM = {
     ground_level2: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
     ground_level3: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
   },
+  // 门洞新版的侧门中心及可通行高度，按背景原图归一化坐标测量。
+  groundSideGates: {
+    ground_level2: { y: 0.482, gap: 0.12 },
+    ground_level3: { y: 0.50, gap: 0.13 },
+  },
   /** 上门（旧的 gate）：x 是门中心，width 是门图宽度（格） */
   gate: { x: 7.5, width: 2.4 },
   /** 门的位置：top 在上边正中；left / right 在左右两边、可活动范围竖直方向的正中 */

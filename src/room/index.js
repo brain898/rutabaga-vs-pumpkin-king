@@ -47,6 +47,7 @@ export function buildRoom(scene, info) {
   const hasOwnGround = hasImage(scene, info.ground);
   const groundInfo = imageInfo(hasOwnGround ? info.ground : 'ground_level1');
   const threeSided = groundInfo?.source?.includes('three-sided');
+  const integratedGates = groundInfo?.source?.includes('three-sided-gates');
   const gi = (threeSided && R.groundInteriorBy?.[info.ground]) || R.groundInterior;
   let gw = (bounds.right - bounds.left) / (gi.x1 - gi.x0);
   const gh = threeSided ? Math.max(gw * groundInfo.h / groundInfo.w, (GAME_H - bounds.top) / (1 - gi.y0)) : (bounds.bottom - bounds.top) / (gi.y1 - gi.y0);
@@ -121,7 +122,8 @@ export function buildRoom(scene, info) {
   const gateScale = cells(R.gate.width) / (imageInfo('gate_closed')?.w || 384);
   const sideScale = cells(R.sideDoorWidth) / (imageInfo('gate_closed')?.w || 384);
   const sideH = (imageInfo('gate_closed')?.h || 237) * sideScale;
-  const doorY = cells(R.doors.left.y);
+  const groundSideGate = integratedGates && R.groundSideGates?.[info.ground];
+  const doorY = groundSideGate ? groundY + groundSideGate.y * gh : cells(R.doors.left.y);
   // 有专门的侧门图（左墙，右墙镜像）就用它；没有就把上门的图转 90°
   const SG = R.sideGate, sideArt = hasImage(scene, 'gate_side_closed') && hasImage(scene, 'gate_side_open');
   const sgScale = cells(SG.height) / (imageInfo('gate_side_closed')?.h || 384);
@@ -131,7 +133,7 @@ export function buildRoom(scene, info) {
       ? { x: bounds.left + sideH / 2 - 4, y: doorY, rot: -Math.PI / 2, ox: 0.5, oy: 0.5, scale: sideScale, arrow: Math.PI }
       : { x: bounds.right - sideH / 2 + 4, y: doorY, rot: Math.PI / 2, ox: 0.5, oy: 0.5, scale: sideScale, arrow: 0 };
   /** 主角在门洞多大范围内碰到侧墙算进门（像素，离门中心） */
-  const sideReach = sideArt ? cells(SG.gap) / 2 : cells(R.sideDoorWidth) * 0.35;
+  const sideReach = groundSideGate ? groundSideGate.gap * gh / 2 : sideArt ? cells(SG.gap) / 2 : cells(R.sideDoorWidth) * 0.35;
   /** 每面墙的门：画在哪、怎么转、主角走到哪算进门 */
   const doorGeom = {
     top: { x: gateTop.x, y: gateTop.y, rot: 0, ox: 0.5, oy: 1, scale: gateScale, arrow: -Math.PI / 2 },
@@ -147,6 +149,8 @@ export function buildRoom(scene, info) {
     const key = g.art ? (closed ? 'gate_side_closed' : 'gate_side_open') : closed ? 'gate_closed' : 'gate_open';
     // 侧门图按下面那根柱子的底排深度，主角站在门前能挡住它
     const depth = wall === 'top' ? bounds.top : g.art ? g.y + cells(SG.height) * (1 - SG.gapY) : g.y - 40;
+    // 新背景自带完整门柱和贯通地面，开门后直接露出门洞，避免旧贴图重复叠柱子。
+    if (integratedGates && !closed) return scene.add.rectangle(g.x, g.y, 1, 1, 0x000000, 0).setDepth(depth);
     return scene.add.image(g.x, g.y, tex(scene, key, 'gate_closed'))
       .setOrigin(g.ox, g.oy).setScale(g.scale).setRotation(g.rot).setFlipX(!!g.flip).setDepth(depth);
   }
@@ -175,7 +179,7 @@ export function buildRoom(scene, info) {
   function openDoorFx(d) {
     const g = doorGeom[d.wall];
     // 侧门：先用泥地色盖住门洞里那段栅栏，看起来真的打开了
-    if (g.art) {
+    if (g.art && !integratedGates) {
       // 只盖栅栏那一窄条（柱子中线左右各 15 像素），外面的草地不动
       const gap = cells(SG.gap), w = 30;
       const patch = scene.add.graphics().setDepth(DEPTH.ground + 2).setAlpha(0);
@@ -237,7 +241,7 @@ export function buildRoom(scene, info) {
     pickups,
     freeWalls,
     special,
-    playerStart: { x: cells(entryPos.x), y: cells(entryPos.y) },
+    playerStart: { x: cells(entryPos.x), y: groundSideGate && (entry === 'left' || entry === 'right') ? doorY : cells(entryPos.y) },
 
     setDoors,
 

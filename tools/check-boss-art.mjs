@@ -23,7 +23,7 @@ for (const phase of [1, 2]) {
 }
 assert.equal(manifest.anims.boss_phase2_special.frames, 4);
 assert.equal(manifest.anims.fx_shockwave.frames, 4);
-for (const level of [2, 3]) assert.equal(manifest.images[`ground_level${level}`].source, `ground_level${level}-three-sided-v3.png`);
+for (const level of [2, 3]) assert.equal(manifest.images[`ground_level${level}`].source, `ground_level${level}-three-sided-gates-v4.png`);
 
 const server = await preview({ root, preview: { port: 4175, strictPort: false } });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T10:09:47.081Z",
+  "generated": "2026-10-11T12:57:40.537Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -527,14 +527,14 @@
       "kind": "ground",
       "w": 1536,
       "h": 1024,
-      "source": "ground_level2-three-sided-v3.png"
+      "source": "ground_level2-three-sided-gates-v4.png"
     },
     "ground_level3": {
       "url": "assets/ground_level3.jpg",
       "kind": "ground",
       "w": 1536,
       "h": 1024,
-      "source": "ground_level3-three-sided-v3.png"
+      "source": "ground_level3-three-sided-gates-v4.png"
     }
   },
   "anims": {
@@ -645,12 +645,12 @@
       "url": "assets/enemy_skeleton_walk_empty_side.png",
       "base": "enemy_skeleton",
       "kind": "walk",
-      "frameWidth": 256,
-      "frameHeight": 256,
-      "frames": 16,
-      "fps": 24,
-      "idleFrame": 8,
-      "liftFrame": 12
+      "frameWidth": 266,
+      "frameHeight": 266,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 0,
+      "liftFrame": 3
     },
     "enemy_skeleton_walk": {
       "url": "assets/enemy_skeleton_walk.png",
@@ -667,12 +667,12 @@
       "url": "assets/enemy_skeleton_walk_side.png",
       "base": "enemy_skeleton",
       "kind": "walk",
-      "frameWidth": 256,
-      "frameHeight": 256,
-      "frames": 16,
-      "fps": 24,
-      "idleFrame": 8,
-      "liftFrame": 12
+      "frameWidth": 266,
+      "frameHeight": 266,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 0,
+      "liftFrame": 3
     },
     "enemy_vampire_attack": {
       "url": "assets/enemy_vampire_attack.png",
@@ -703,12 +703,12 @@
       "url": "assets/enemy_vampire_walk_side.png",
       "base": "enemy_vampire",
       "kind": "walk",
-      "frameWidth": 256,
-      "frameHeight": 256,
-      "frames": 16,
-      "fps": 24,
-      "idleFrame": 8,
-      "liftFrame": 12
+      "frameWidth": 270,
+      "frameHeight": 270,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 0,
+      "liftFrame": 3
     },
     "enemy_witch_attack": {
       "url": "assets/enemy_witch_attack.png",
@@ -741,10 +741,10 @@
       "kind": "walk",
       "frameWidth": 256,
       "frameHeight": 256,
-      "frames": 16,
-      "fps": 24,
-      "idleFrame": 8,
-      "liftFrame": 12
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 0,
+      "liftFrame": 3
     },
     "enemy_zombie_attack": {
       "url": "assets/enemy_zombie_attack.png",
@@ -775,12 +775,12 @@
       "url": "assets/enemy_zombie_walk_side.png",
       "base": "enemy_zombie",
       "kind": "walk",
-      "frameWidth": 256,
-      "frameHeight": 256,
-      "frames": 16,
-      "fps": 24,
-      "idleFrame": 8,
-      "liftFrame": 12
+      "frameWidth": 300,
+      "frameHeight": 300,
+      "frames": 8,
+      "fps": 12,
+      "idleFrame": 0,
+      "liftFrame": 3
     },
     "hero_attack": {
       "url": "assets/hero_attack.png",

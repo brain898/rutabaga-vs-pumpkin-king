@@ -27,8 +27,9 @@ const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg +
 // 覆盖目录：后面的优先（同名文件用后面目录里的）。主角4帧-v3 是改版 v3 重出的大幅度 4 帧走路，没出的方向退回主角8帧-v2
 // 16 帧版（10/11）：一张 4×4 里画 16 帧，第 1、5、9、13 帧是关键姿势（着地、下蹲、换脚着地、腾空）。
 // 主角16帧-测试 是第一张试验图（主角侧面）；之后主角和小怪的 16 帧图都放 16帧/，优先级最高
+// 侧面8帧-v5（10/11）：小怪侧面 16 帧图腿几乎不动，重出 4×2 八帧侧面走路，同名覆盖 16帧/
 // 主角攻击-v4（10/11）：主角挥砍的拖影帧版（第 2 帧换成拖影姿势），同名覆盖 主角8帧-v2 的攻击图
-const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧', '南瓜王'];
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧', '侧面8帧-v5', '南瓜王'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -98,8 +99,8 @@ const SHEETS = [
 // 地面：优先用去掉内侧装饰的 clean 版。
 const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
-  { key: 'ground_level2', files: ['ground_level2-three-sided-v3.png', 'ground_level2.png'], width: 1536, height: 1024 },
-  { key: 'ground_level3', files: ['ground_level3-three-sided-v3.png', 'ground_level3.png'], width: 1536, height: 1024 },
+  { key: 'ground_level2', files: ['ground_level2-three-sided-gates-v4.png', 'ground_level2-three-sided-v3.png', 'ground_level2.png'], width: 1536, height: 1024 },
+  { key: 'ground_level3', files: ['ground_level3-three-sided-gates-v4.png', 'ground_level3-three-sided-v3.png', 'ground_level3.png'], width: 1536, height: 1024 },
 ];
 
 // 特效帧动画（美术 v4）：03-素材/1010-逐帧动画/特效/<key>_sheet.png，按格子切（正方形 2×2、横版 4×2），
@@ -145,6 +146,44 @@ function headSize(img) {
     best = Math.max(best, n);
   }
   return Math.sqrt(best);
+}
+
+/** 南瓜头的水平中心：橙色像素的平均 x（帧内像素），量不出来返回 null。判定和 headSize 一样 */
+function headCenterX(img) {
+  const { data, width: w, height: h } = img;
+  let sx = 0, n = 0;
+  for (let p = 0; p < w * h; p++) {
+    const i = p * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    if (data[i + 3] > 128 && r > 190 && g > 80 && g < 200 && b < 100 && r - g > 45) { sx += p % w; n++; }
+  }
+  return n ? sx / n : null;
+}
+
+/** 南瓜头的高度：最大一块橙色连通区域的包围盒高度（帧内像素），量不出来返回 0。
+ * 正面的脸是黄色发光、会挖掉一块橙色，按面积比正面和侧面会偏；头的高度从正面、侧面看都差不多 */
+function headHeight(img) {
+  const { data, width: w, height: h } = img;
+  const orange = (p) => {
+    const i = p * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    return data[i + 3] > 128 && r > 190 && g > 80 && g < 200 && b < 100 && r - g > 45;
+  };
+  const seen = new Uint8Array(w * h);
+  let best = 0, bestH = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (seen[p] || !orange(p)) continue;
+    let n = 0, y0 = h, y1 = 0; const st = [p]; seen[p] = 1;
+    while (st.length) {
+      const q = st.pop(); n++;
+      const x = q % w, y = (q / w) | 0;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (const r of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) {
+        if (r >= 0 && !seen[r] && orange(r)) { seen[r] = 1; st.push(r); }
+      }
+    }
+    if (n > best) { best = n; bestH = y1 - y0 + 1; }
+  }
+  return bestH;
 }
 // 按南瓜头对齐之后再乘的修正：骷髅出招图的四肢画得比走路图长一截，头一样大时整个身体显得大一圈
 const ATTACK_HEAD_FIX = { enemy_skeleton: 0.9 };
@@ -810,8 +849,28 @@ async function processAnims() {
         console.log(`  动画 ${s.animKey}：${n} 帧攻击${S > size ? `（格子 ${S}，按南瓜头对齐）` : ''}，手心标记找到 ${found}/${n}，来自 ${s.src}`);
       } else {
         // 翻滚的球形帧很矮，按最高那帧（起身拉长）对齐到比站立略高；其余按平均高度
-        const k = Math.min(actorScale(s.frames, size), s.kind === 'roll' ? (refH * 1.05) / Math.max(...s.frames.map((f) => f.height)) : refH / meanH(s.frames));
-        for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
+        let k = Math.min(actorScale(s.frames, size), s.kind === 'roll' ? (refH * 1.05) / Math.max(...s.frames.map((f) => f.height)) : refH / meanH(s.frames));
+        // 小怪侧面走路：大步帧的包围盒更宽，水平居中会让身体每帧左右跳，改成按南瓜头对齐（整体仍大致居中）
+        const hx = actor.key.startsWith('enemy_') && /_side$/.test(s.animKey) ? s.frames.map(headCenterX) : null;
+        // 侧面 8 帧（侧面8帧-v5）身体比例和正面不同，按高度缩放时头比正面小一圈，转身会忽大忽小；改成南瓜头和正面走路一样大
+        if (hx && down) {
+          const hw = median(down.frames.map(headHeight)), hs = median(s.frames.map(headHeight));
+          const kd = Math.min(actorScale(down.frames, size), refH / meanH(down.frames));
+          // 侧面腿画得比正面长（正面是矮胖比例），头一样大时整个人会高一截；取按身高、按头两种缩放的几何平均，两边各差一半
+          if (hw > 0 && hs > 0) k = Math.sqrt((refH / meanH(s.frames)) * ((kd * hw) / hs));
+        }
+        if (hx && hx.every((x) => x != null)) {
+          const d = hx.reduce((t, x, i) => t + x - s.frames[i].width / 2, 0) / n;
+          // 大步帧放大后可能超出 size：和出招图一样把格子放大到装得下（游戏里按像素等比显示，格子变大角色不变大）
+          const pad = Math.round(size * 0.03);
+          const need = Math.max(...s.frames.map((f, i) => {
+            const cx = (hx[i] - d) * k;
+            return Math.max(2 * Math.max(cx, f.width * k - cx) + 2 * pad, (f.height * k + pad) / BASELINE);
+          }));
+          const S = Math.max(size, Math.ceil(need / 2) * 2);
+          if (S > size) { strip = blank(S * n, S); Object.assign(entry, { frameWidth: S, frameHeight: S }); }
+          for (let i = 0; i < n; i++) blit(strip, (await placeActorAt(s.frames[i], k, S, hx[i] - d)).canvas, i * S, 0);
+        } else for (let i = 0; i < n; i++) blit(strip, await placeActor(s.frames[i], k, size), i * size, 0);
         Object.assign(entry, { fps: n * ANIM_FPS_PER_FRAME, idleFrame: s.idleFrame, liftFrame: s.liftFrame });
         console.log(`  动画 ${s.animKey}：${n} 帧，来自 ${s.src}`);
       }
