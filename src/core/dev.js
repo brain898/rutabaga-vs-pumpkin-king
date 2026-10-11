@@ -13,6 +13,7 @@
 //   __dev.perk('jack')         直接拿一张行为卡
 //   __dev.stepsMix(0.1)        实时改脚步声的音量（试混音用，刷新后恢复 config/audio.js 的值）
 //   __dev.slotMix(0.3)         实时改老虎机音效的音量（同上）
+//   __dev.music.state()        看背景音乐状态（当前曲目、危险度、playbackRate）；__dev.music.setDanger(1) 直接试最急促
 //   __dev.tuner()              看 tuner-paste.js 的导入到底生效了没有、哪些字段没生效
 //   __dev.run / __dev.ctx() / __dev.CONFIG  看本局状态、房间上下文、数值
 //
@@ -28,6 +29,7 @@ import { bus, EV } from './events.js';
 import { animKeys } from './assets.js';
 import { spawnEnemy } from './registry.js';
 import { makeNode } from './route.js';
+import { music } from './music.js';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
@@ -69,7 +71,7 @@ function setBossHp(b, pct) {
 export function installDev(game) {
   const roomScene = () => game.scene.getScene('Room');
   window.__dev = {
-    game, run, CONFIG, DEV,
+    game, run, CONFIG, DEV, music,
     scene: () => game.scene.getScenes(true)[0]?.scene.key,
     ctx: () => roomScene()?.ctx,
     anims: animKeys,

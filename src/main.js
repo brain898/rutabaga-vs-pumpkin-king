@@ -7,6 +7,8 @@ import './boss/index.js';
 import { BootScene, TitleScene, RewardScene, GameOverScene, VictoryScene } from './scenes/scenes.js';
 import { RoomScene } from './scenes/RoomScene.js';
 import { DEV, installDev } from './core/dev.js';
+import { installAudioUnlock } from './core/audio.js';
+import { installMusic } from './core/music.js';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,4 +22,6 @@ const game = new Phaser.Game({
   scene: [BootScene, TitleScene, RoomScene, RewardScene, GameOverScene, VictoryScene],
 });
 
+installAudioUnlock();   // 第一次点击 / 按键时建 AudioContext（浏览器不许没交互就出声）
+installMusic();
 installDev(game);

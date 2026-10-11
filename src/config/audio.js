@@ -1,7 +1,43 @@
-// 音效数值。和画面手感无关的都在这里，代码里不要写死。
+// 音效、音乐数值。和画面手感无关的都在这里，代码里不要写死。
 // 脚步声的素材是从一段森林脚步 foley 里切出来的 5 个单步（见 tools/build-steps.mjs），
 // 什么时候响由走路动画的落脚帧决定（core/actor-view.js），多快由这里决定。
 export const AUDIO = {
+  // ---------- 背景音乐（core/music.js 播放，core/audio.js 的总线） ----------
+  /** 音乐总线所在的总音量 */
+  master: 1,
+  /** 音乐总线音量。旧版 Phaser 播放时是 0.35，保持差不多的响度，不盖过音效 */
+  music: 0.35,
+  /** 循环接缝：两端低于这个 dB 的连续 minSilenceMs 以上算静音剪掉，然后首尾交叉淡化 crossfadeMs */
+  trimSilenceDb: -66,
+  minSilenceMs: 4,
+  crossfadeMs: 25,
+  /** 进房间淡入、换曲交叉淡化、离开房间淡出（秒） */
+  fadeIn: 0.6,
+  switchFade: 0.5,
+  fadeOut: 0.45,
+  /** 动态音乐：怪离得越近，曲子越快越高（每首的幅度在 tracks.*.danger 里） */
+  danger: {
+    enabled: true,
+    /** 南瓜王本身算不算「靠近的怪」 */
+    includeBoss: true,
+    /** playbackRate / 音量变化的平滑时间常数（秒） */
+    smoothing: 0.2,
+  },
+  /** 曲目：url 相对 index.html（文件在 public/music/） */
+  tracks: {
+    battle: {
+      url: 'music/battle-moonlit-pumpkin-patch.mp3',
+      volume: 1,
+      /** rateUp：贴脸时快多少（0.06 = 快 6%、音高也高一点）；gainDb：贴脸时响多少；near/far：多少格算贴脸/算远；attack/release：涨/退的快慢（秒） */
+      danger: { rateUp: 0.06, gainDb: 2, near: 2.2, far: 6.5, attack: 0.25, release: 1.6 },
+    },
+    boss: {
+      url: 'music/boss-pumpkin-king.mp3',
+      volume: 1,
+      danger: { rateUp: 0.04, gainDb: 1.5, near: 2.5, far: 7, attack: 0.25, release: 1.6 },
+    },
+  },
+
   /** 主角走路脚步声 */
   steps: {
     /**

@@ -23,7 +23,7 @@ npm run dev
 
 WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格翻滚（短暂无敌），右键投掷（斧头），滚轮或 1、2 切换武器，E 使用（老虎机），M 开关声音。
 
-背景音乐：把 `music_field.mp3`（战斗循环）和 `music_boss.mp3`（Boss）放进 `public/audio/` 就会自动播放，没有就静音。
+背景音乐：`public/music/` 里的战斗曲和 Boss 曲，由 `src/core/music.js` 无缝循环播放，怪越靠近越急促；曲目和音量在 `src/config/audio.js`，自检用 `node tools/audio/check-music.mjs`。
 
 ## 试玩找 bug 用的网址参数
 

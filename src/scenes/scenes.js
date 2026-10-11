@@ -5,7 +5,7 @@ import { bus, EV } from '../core/events.js';
 import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
-import { loadMusic } from '../core/sfx.js';
+import { music } from '../core/music.js';
 import { buildTitle, buildReward, buildGameOver, buildVictory } from '../ui/index.js';
 import { makeNode, totalRooms } from '../core/route.js';
 import { CONFIG } from '../config/index.js';
@@ -30,7 +30,7 @@ export class BootScene extends Phaser.Scene {
   }
   create() {
     registerAnims(this);
-    loadMusic(this.game);
+    music.preload();   // 先把 mp3 抓下来，第一次点击解锁音频后就解码
     if (DEV.level || DEV.boss) startRun(this);
     else this.scene.start('Title');
   }
@@ -40,6 +40,7 @@ export class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
   create() {
     setupCamera(this);
+    music.stop();
     buildTitle(this, { onStart: () => startRun(this) });
   }
 }
@@ -57,6 +58,7 @@ export class GameOverScene extends Phaser.Scene {
   constructor() { super('GameOver'); }
   create() {
     setupCamera(this);
+    music.stop();
     buildGameOver(this, {
       stats: { room: run.roomIndex + 1, total: totalRooms(), level: run.level, kills: run.stats.kills },
       onBack: () => this.scene.start('Title'),
@@ -69,6 +71,7 @@ export class VictoryScene extends Phaser.Scene {
   constructor() { super('Victory'); }
   create() {
     setupCamera(this);
+    music.stop();
     buildVictory(this, { onBack: () => this.scene.start('Title') });
   }
 }

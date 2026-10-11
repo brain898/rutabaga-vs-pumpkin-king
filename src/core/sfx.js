@@ -1,6 +1,8 @@
-// 通用合成音效（WebAudio）+ 背景音乐（改版 v3）。武器音效在 weapons/common.js，南瓜王音效在 boss/sfx.js。
-// 背景音乐：public/audio/ 里放 music_field.mp3（战斗循环）和 music_boss.mp3（Boss），Boot 场景会尝试加载，没有就静音。
+// 通用合成音效（WebAudio）。武器音效在 weapons/common.js，南瓜王音效在 boss/sfx.js，背景音乐在 core/music.js。
 // M 键开关声音（音效和音乐一起）。
+import { CONFIG } from '../config/index.js';
+import { onAudioReady, setVolume } from './audio.js';
+
 let actx = null;
 let master = null;
 export const audioState = { muted: false };
@@ -66,49 +68,11 @@ export const sfx = {
   chime: () => play((t) => { tone(t, 0.12, 'triangle', 660, 660, 0.12); tone(t + 0.09, 0.18, 'triangle', 990, 990, 0.1); }),
 };
 
-// ---------- 背景音乐 ----------
-const MUSIC = { music_field: 'audio/music_field.mp3', music_boss: 'audio/music_boss.mp3' };
-let current = null;
-
-/**
- * 后台检查 public/audio/ 里有没有音乐文件，有就加载（没有不报错，开发服务器会把不存在的路径回退成 index.html，所以要看 content-type）。
- * 加载完如果正在某个房间里，就直接开始放。
- */
-export async function loadMusic(game) {
-  const found = [];
-  for (const [key, url] of Object.entries(MUSIC)) {
-    try {
-      const r = await fetch(url, { method: 'HEAD' });
-      if (r.ok && (r.headers.get('content-type') || '').startsWith('audio')) found.push([key, url]);
-    } catch (e) { /* 没有就算了 */ }
-  }
-  if (!found.length) { console.info('[audio] public/audio/ 里没有音乐文件，先不放音乐'); return; }
-  const sc = game.scene.getScenes(true)[0];
-  if (!sc) return;
-  for (const [key, url] of found) sc.load.audio(key, url);
-  sc.load.once('complete', () => {
-    const room = game.scene.getScene('Room');
-    if (room?.sys.isActive()) playMusic(room, room.ctx?.info?.boss ? 'music_boss' : 'music_field');
-  });
-  sc.load.start();
-}
-/**
- * 播放背景音乐（Phaser 的 sound 管理器）。key 没加载到就什么都不做。
- * @param {Phaser.Scene} scene
- * @param {string} key 'music_field' / 'music_boss'
- */
-export function playMusic(scene, key) {
-  if (!scene.cache.audio.exists(key)) return;
-  if (current && current.key === key && current.isPlaying) return;
-  current?.stop();
-  current = scene.sound.add(key, { loop: true, volume: 0.35 });
-  current.key = key;
-  if (!audioState.muted) current.play();
-}
-
 /** M 键：开关所有声音 */
 export function toggleMute(scene) {
   audioState.muted = !audioState.muted;
   scene.sound.mute = audioState.muted;
+  // 背景音乐走 core/audio.js 的音乐总线，不归 Phaser 管；还没解锁音频就等解锁后再设
+  onAudioReady(() => setVolume('music', audioState.muted ? 0 : CONFIG.audio.music ?? 1));
   return audioState.muted;
 }

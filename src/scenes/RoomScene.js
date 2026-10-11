@@ -17,7 +17,8 @@ import { createHud } from '../ui/index.js';
 import { setupCamera } from '../core/screen.js';
 import { DEPTH } from '../core/actor-view.js';
 import { floatText } from '../core/fx.js';
-import { sfx, playMusic, toggleMute } from '../core/sfx.js';
+import { sfx, toggleMute } from '../core/sfx.js';
+import { music } from '../core/music.js';
 import { applyDevBossHp } from '../core/dev.js';
 
 export class RoomScene extends Phaser.Scene {
@@ -91,7 +92,7 @@ export class RoomScene extends Phaser.Scene {
       const m = toggleMute(this);
       floatText(this, player.x, player.y - 70, m ? 'Sound off' : 'Sound on', '#bfae98');
     });
-    playMusic(this, info.boss ? 'music_boss' : 'music_field');
+    music.play(info.boss ? 'boss' : 'battle');   // 同一首已经在播（从上一间走过来）就接着放，不重头开始
     this.cameras.main.fadeIn(250, 18, 13, 10);
     bus.emit(EV.ROOM_ENTER, { index: info.index, level: info.level, room: info.room, boss: info.boss, type: info.type });
   }
@@ -111,6 +112,7 @@ export class RoomScene extends Phaser.Scene {
   update(time, delta) {
     const dt = Math.min(0.05, delta / 1000);
     run.stats.time += dt;
+    music.tick(dt, this.ctx);   // 动态音乐：怪越近越急促（顿帧时也照常平滑）
     // 顿帧：暂停物理和所有实体
     if (this.hitstop > 0) {
       this.hitstop -= dt;
@@ -181,6 +183,7 @@ export class RoomScene extends Phaser.Scene {
    */
   openOverlay(mode, done) {
     this.overlay = true;
+    music.stop();   // 结算 / 老虎机界面不放战斗音乐
     this.scene.pause();
     this.scene.launch('Reward', {
       mode,
@@ -188,6 +191,8 @@ export class RoomScene extends Phaser.Scene {
         this.scene.stop('Reward');
         this.scene.resume();
         this.overlay = false;
+        // 老虎机房关掉界面后还在房间里，音乐接回来；卡牌结算之后等进下一间再放
+        if (mode === 'slots') music.play(this.ctx.info.boss ? 'boss' : 'battle');
         done?.();
       },
     });
