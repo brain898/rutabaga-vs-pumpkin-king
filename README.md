@@ -23,6 +23,10 @@ npm run dev
 
 WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格翻滚（短暂无敌），右键投掷（斧头），滚轮或 1、2 切换武器，E 使用（老虎机），M 开关声音，ESC/P 暂停（可调音乐与音效音量）。
 
+手机横屏：左摇杆移动，右摇杆拖出死区瞄准并连续攻击，松开停止攻击并保留瞄准方向；Roll 翻滚，Throw 投斧（仅斧头显示），Switch 切武器，Use 使用附近的老虎机或卡牌祭坛，Pause 暂停及调音量。首次 START 尝试全屏和锁定横屏，浏览器不支持时正常继续。电脑可以用 `?touch=1` 强制显示触屏操控。
+
+真机试玩：运行 `npm run dev -- --host`，手机和电脑连接同一 Wi-Fi，打开终端打印的 Network 地址。触屏自动验收运行 `node tools/test/touch/check.mjs`，截图和逐项结果保存在 `tools/test/touch/`；真机摇杆手感、视线遮挡、iOS Safari 声音和帧率需要人工验收。
+
 背景音乐：`public/music/` 里的战斗曲和 Boss 曲，由 `src/core/music.js` 无缝循环播放，怪越靠近越急促；曲目和音量在 `src/config/audio.js`，自检用 `node tools/audio/check-music.mjs`。
 
 ## 试玩找 bug 用的网址参数

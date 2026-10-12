@@ -2,12 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>The Revenge of Rutabaga</title>
     <style>
       html, body { margin: 0; height: 100%; background: #120d0a; overflow: hidden; }
       #game { width: 100%; height: 100%; }
       canvas { display: block; }
+      html, body, canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      [hidden] { display: none !important; }
+      #touch-controls { position: fixed; width: 960px; height: 640px; transform-origin: top left; pointer-events: none; z-index: 10; }
+      .touch-move-zone { position: absolute; left: 0; top: 128px; width: 480px; height: 452px; pointer-events: auto; }
+      .touch-move-mask { position: absolute; inset: 0; clip-path: inset(128px 480px 60px 0); }
+      .touch-attack-zone { position: absolute; left: 632px; top: 438px; width: 224px; height: 192px; pointer-events: auto; }
+      .touch-stick { position: absolute; width: 116px; height: 116px; margin: -58px; border: 2px solid #ffd36b88; border-radius: 50%; background: #120d0a40; color: #fff4dcbb; font: bold 18px sans-serif; box-sizing: border-box; display: grid; place-items: center; }
+      .touch-stick i { position: absolute; width: 44px; height: 44px; border-radius: 50%; background: #ffd36b55; }
+      .touch-stick.held { background: #120d0a70; border-color: #ffd36bdd; }
+      .touch-move { left: 142px; top: 510px; }
+      .touch-attack { left: 768px; top: 530px; }
+      #touch-controls button { position: absolute; width: 80px; height: 80px; padding: 0; border: 2px solid #ffd36b99; border-radius: 50%; background: #120d0a88; color: #fff4dc; font: bold 17px sans-serif; pointer-events: auto; touch-action: none; }
+      [data-control="pause"] { left: 862px; top: 78px; }
+      [data-control="roll"] { left: 862px; top: 204px; }
+      [data-control="throw"] { left: 862px; top: 300px; }
+      [data-control="switch"] { left: 862px; top: 396px; }
+      [data-control="use"] { left: 520px; top: 500px; }
+      #touch-controls.paused > :not([data-control="pause"]) { display: none; }
+      #touch-rotate { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #120d0af5; color: #fff4dc; text-align: center; font: bold 24px sans-serif; z-index: 20; touch-action: none; }
     </style>
   </head>
   <body>

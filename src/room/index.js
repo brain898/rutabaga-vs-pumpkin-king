@@ -12,6 +12,7 @@ import { Breakable } from './breakables.js';
 import { setupObstacleFx } from './obstacle-fx.js';
 import { softGlow, groundShadow, scatterDecals, setupNight } from './scenery.js';
 import { BREAKABLE_DROPS } from '../config/room.js';
+import { touchMode } from '../ui/touch.js';
 
 /** 三面墙，门按这个顺序分配 */
 const WALLS = ['top', 'left', 'right'];
@@ -449,8 +450,10 @@ function setupSlots(scene, ctx) {
     update() {
       const p = ctx.player;
       const near = p && !p.dead && Math.hypot(p.x - x, p.y - y) < cells(1.7);
-      hint.setAlpha(near ? 1 : 0.55).setText(`E: spin (${CONFIG.drops.slotBase + CONFIG.drops.slotInc * run.slotCount} pumpkins)`);
-      if (near && pressed) scene.openSlots?.();
+      scene.touchInput?.setUse(near);
+      hint.setAlpha(near ? 1 : 0.55).setText(`${scene.touchInput ? 'Tap Use' : 'E'}: spin (${CONFIG.drops.slotBase + CONFIG.drops.slotInc * run.slotCount} pumpkins)`);
+      const used = scene.touchInput?.consume('use');
+      if (near && (pressed || used)) scene.openSlots?.();
       pressed = false;
     },
   };
@@ -468,7 +471,7 @@ function setupArmory(scene, ctx, bounds) {
   }).setDepth(DEPTH.hud - 40);
 
   label(GAME_W / 2, bounds.top + cells(0.5), 'SECRET ARMORY', 22, '#ffd36b').setOrigin(0.5);
-  label(GAME_W / 2, GAME_H - 14, 'Touch a stand to equip  ·  1-5 / Q / wheel to switch', 12, '#bfae98').setOrigin(0.5);
+  label(GAME_W / 2, GAME_H - 14, touchMode.enabled ? 'Touch a stand to equip  ·  Tap Switch to change weapon' : 'Touch a stand to equip  ·  1-5 / Q / wheel to switch', 12, '#bfae98').setOrigin(0.5);
 
   // 两排台子：x 间隔 2 格，上排普通版、下排强化版。左右门在 y≈5.3，台子都在门洞上方，不挡去门的路
   const xs = ids.map((_, i) => 7.5 + (i - (ids.length - 1) / 2) * 2);
@@ -537,8 +540,10 @@ function setupArmory(scene, ctx, bounds) {
         st.glow.setScale(on ? 1.25 : 1);
       }
       const nearAltar = Math.hypot(p.x - ax, p.y - ay) < cells(1.5);
-      hint.setAlpha(nearAltar ? 1 : 0.55);
-      if (nearAltar && pressed) scene.openDeck?.();
+      scene.touchInput?.setUse(nearAltar);
+      hint.setAlpha(nearAltar ? 1 : 0.55).setText(`${scene.touchInput ? 'Tap Use' : 'E'}: choose cards`);
+      const used = scene.touchInput?.consume('use');
+      if (nearAltar && (pressed || used)) scene.openDeck?.();
       pressed = false;
     },
   };
@@ -551,7 +556,7 @@ function floorHints(scene) {
     stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center',
   }).setOrigin(0.5).setDepth(DEPTH.ground + 3).setAlpha(0.8);
   mk(GAME_W / 2, cells(5.75), 'Smack a pumpkin bomb when monsters are near it', 13, '#ff9a2e');
-  mk(GAME_W / 2, cells(6.5), 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
+  mk(GAME_W / 2, cells(6.5), touchMode.enabled ? 'Left stick: move   ·   Right stick: aim / attack   ·   Tap Roll to dodge' : 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
   mk(GAME_W / 2, cells(7.1), '30 seconds per fight. Foes grow stronger each hour. Clear early for pumpkins!', 13, '#bfae98');
 }
 

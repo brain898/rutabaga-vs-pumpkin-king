@@ -6,6 +6,7 @@ import { tex } from '../core/assets.js';
 import { music } from '../core/music.js';
 import { getContext, bus } from '../core/audio.js';
 import { text, COLORS } from './style.js';
+import { touchMode, touchHitArea } from './touch.js';
 
 const SEEN_KEY = 'rutabaga.introSeen';
 
@@ -78,12 +79,13 @@ export function buildIntro(scene, { onDone }) {
   scene.tweens.add({ targets: barT, y: 20, duration: 600, ease: 'Cubic.Out' });
   scene.tweens.add({ targets: barB, y: 620, duration: 600, ease: 'Cubic.Out' });
   const caption = text(scene, 480, 522, '', 22, COLORS.text, { wrap: 840, oy: 0 }).setLineSpacing(6);   // 顶部对齐，打到第二行时不往上跳
-  const hint = text(scene, 944, 620, 'Click to continue', 12, COLORS.dim, { ox: 1, bold: false }).setAlpha(0);
+  const hint = text(scene, 944, 620, touchMode.enabled ? 'Tap to continue' : 'Click to continue', 12, COLORS.dim, { ox: 1, bold: false }).setAlpha(0);
   // 页码小点
   const dots = PANELS.map((_, i) => scene.add.circle(480 + (i - (PANELS.length - 1) / 2) * 16, 620, 4, 0xffffff, 0.25));
 
   // 右上角 Skip
   const skip = text(scene, 940, 20, 'Skip  ESC', 14, COLORS.dim, { ox: 1 }).setInteractive({ useHandCursor: true });
+  touchHitArea(skip);
   skip.on('pointerover', () => skip.setColor(COLORS.gold));
   skip.on('pointerout', () => skip.setColor(COLORS.dim));
 

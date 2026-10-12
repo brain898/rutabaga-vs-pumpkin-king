@@ -5,6 +5,7 @@ import { CONFIG } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { cardFace } from './reward.js';
 import { text, button, COLORS } from './style.js';
+import { touchMode } from './touch.js';
 
 const CARD_W = 104;
 const ROW_YS = [180, 338, 496];
@@ -20,7 +21,7 @@ const same = (a, b) => (a.perk ? a.perk === b.perk : !b.perk && a.stat === b.sta
 export function buildDeck(scene, { onContinue }) {
   scene.add.rectangle(480, 320, 960, 640, 0x120d0a, 0.86);
   text(scene, 480, 26, 'CARD ALTAR', 26, COLORS.gold);
-  text(scene, 480, 54, 'Left click: take  ·  Right click: remove  ·  Enter / Esc: done', 14, COLORS.dim);
+  text(scene, 480, 54, touchMode.enabled ? 'Tap a card to take  ·  Tap an active perk to remove  ·  Tap Done to return' : 'Left click: take  ·  Right click: remove  ·  Enter / Esc: done', 14, COLORS.dim);
   const summary = text(scene, 480, 80, '', 14, COLORS.text);
 
   // 数值卡按档位分两排（每个属性取最低值那张放上排），行为卡一排

@@ -4,6 +4,7 @@ import { setupCamera } from '../core/screen.js';
 import { settings, setPlayerVolume } from '../core/settings.js';
 import { sfx, toggleMute, audioState } from '../core/sfx.js';
 import { text, button, COLORS } from '../ui/style.js';
+import { touchMode, touchHitArea } from '../ui/touch.js';
 
 export class PauseScene extends Phaser.Scene {
   constructor() { super('Pause'); }
@@ -35,7 +36,7 @@ export class PauseScene extends Phaser.Scene {
     this.muteLabel = text(this, 480, 218, '', 16, COLORS.dim);
     this.sliders = ['music', 'sfx'].map((name, i) => this.makeSlider(name, i, 292 + i * 88));
     button(this, 480, 452, 'Resume', () => this.resumeRoom());
-    text(this, 480, 493, 'ESC / P resume · Up / Down select · Left / Right adjust', 13, COLORS.dim);
+    text(this, 480, 493, touchMode.enabled ? 'Tap Resume · Drag sliders to adjust' : 'ESC / P resume · Up / Down select · Left / Right adjust', 13, COLORS.dim);
     this.refresh();
     const keydown = (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -63,6 +64,7 @@ export class PauseScene extends Phaser.Scene {
     const fill = this.add.rectangle(290, y + 5, 380, 8, 0xff9a2e).setOrigin(0, 0.5);
     const knob = this.add.rectangle(480, y + 5, 16, 26, 0xffd36b).setStrokeStyle(3, 0x1a1020);
     const hit = this.add.zone(480, y + 5, 406, 42).setInteractive({ useHandCursor: true });
+    touchHitArea(hit);
     const adjust = (p) => {
       this.selected = index;
       const wp = this.cameras.main.getWorldPoint(p.x, p.y);

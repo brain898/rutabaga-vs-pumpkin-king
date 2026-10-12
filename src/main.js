@@ -11,6 +11,7 @@ import { DEV, installDev } from './core/dev.js';
 import { installAudioUnlock } from './core/audio.js';
 import { installMusic } from './core/music.js';
 import { installSfxEvents } from './core/sfx-events.js';
+import { installTouch } from './ui/touch.js';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,7 +21,7 @@ const game = new Phaser.Game({
   backgroundColor: '#120d0a',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { debug: DEV.debug } },
-  input: { mouse: { preventDefaultWheel: true } },
+  input: { activePointers: 3, mouse: { preventDefaultWheel: true } },
   scene: [BootScene, TitleScene, IntroScene, RoomScene, PauseScene, RewardScene, GameOverScene, VictoryScene],
 });
 
@@ -28,3 +29,4 @@ installAudioUnlock();   // 第一次点击 / 按键时建 AudioContext（浏览�
 installMusic();
 installSfxEvents();  // 命中、击杀、受伤、拾取、清场等音效（监听事件总线）
 installDev(game);
+installTouch(game);

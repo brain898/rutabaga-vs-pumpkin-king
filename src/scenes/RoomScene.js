@@ -20,6 +20,7 @@ import { floatText } from '../core/fx.js';
 import { sfx, toggleMute } from '../core/sfx.js';
 import { music } from '../core/music.js';
 import { applyDevBossHp } from '../core/dev.js';
+import { attachTouchControls } from '../ui/touch.js';
 
 export class RoomScene extends Phaser.Scene {
   constructor() { super('Room'); }
@@ -100,6 +101,7 @@ export class RoomScene extends Phaser.Scene {
     const pauseKey = (e) => {
       if (e.repeat || !this.input.enabled || this.cleared || this.leaving || this.overlay || player.dead || !info.fight) return;
       e.stopPropagation();
+      this.touchInput?.reset();
       const held = [...new Set([...this.input.keyboard.keys.filter((k) => k?.isDown).map((k) => k.keyCode), ...(this.pauseHeld || [])])];
       this.input.enabled = false;
       // Phaser 3.90 的 tween 使用墙钟计时；扣掉暂停时长，恢复时不追赶动画。
@@ -116,6 +118,7 @@ export class RoomScene extends Phaser.Scene {
     };
     this.input.keyboard.on('keydown-ESC', pauseKey);
     this.input.keyboard.on('keydown-P', pauseKey);
+    attachTouchControls(this, pauseKey);
     this.events.once('shutdown', () => {
       this.input.keyboard.off('keydown-M', muteKey);
       this.input.keyboard.off('keydown-ESC', pauseKey);
@@ -129,6 +132,7 @@ export class RoomScene extends Phaser.Scene {
 
   /** 清掉暂停前及面板期间的输入，按住的键必须松开后再按才生效。 */
   resetPauseInput(held) {
+    this.touchInput?.reset();
     this.releasePauseKeys?.();
     this.input.keyboard.resetKeys();
     for (const p of this.input.manager.pointers) {
@@ -262,11 +266,13 @@ export class RoomScene extends Phaser.Scene {
    * @param {() => void} [done] 关掉之后调用
    */
   openOverlay(mode, done) {
+    this.touchInput?.reset();
     this.overlay = true;
     this.scene.pause();
     this.scene.launch('Reward', {
       mode,
       onDone: () => {
+        this.touchInput?.reset();
         this.scene.stop('Reward');
         this.scene.resume();
         this.overlay = false;

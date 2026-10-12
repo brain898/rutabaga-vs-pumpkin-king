@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { TUNER_STATUS } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { text, button, COLORS } from './style.js';
+import { touchMode, touchHitArea, requestTouchFullscreen } from './touch.js';
 
 /** 柔光贴图（中心白、边缘透明），标题画面的月光、灯光、火星、萤火虫都用它，按需上色 */
 function glowTexture(scene) {
@@ -56,6 +57,7 @@ function startButton(scene, x, y, onClick) {
   draw(false);
   const label = text(scene, 0, 1, 'START', 28, '#fff4dc').setStroke('#3a1406', 6);
   const c = scene.add.container(x, y, [glow, g, label]).setSize(w, h).setInteractive({ useHandCursor: true });
+  touchHitArea(c);
   scene.tweens.add({ targets: glow, alpha: 0.7, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   c.on('pointerover', () => { draw(true); scene.tweens.add({ targets: c, scale: 1.06, duration: 120, ease: 'Quad.Out' }); });
   c.on('pointerout', () => { draw(false); scene.tweens.add({ targets: c, scale: 1, duration: 120, ease: 'Quad.Out' }); });
@@ -127,6 +129,7 @@ export function buildTitle(scene, { onStart, onStory }) {
   let started = false;
   const go = () => {
     if (started) return;
+    requestTouchFullscreen(scene);
     started = true;
     scene.cameras.main.flash(180, 255, 170, 80);
     scene.cameras.main.fadeOut(260, 18, 13, 10);
@@ -136,6 +139,7 @@ export function buildTitle(scene, { onStart, onStory }) {
   scene.tweens.add({ targets: btn, alpha: 1, duration: 400, delay: 800 });
   // 重看开场故事（第一次点 START 会自动放）
   const story = text(scene, LX, 582, 'WATCH THE STORY', 14, COLORS.dim).setAlpha(0).setInteractive({ useHandCursor: true });
+  touchHitArea(story);
   story.on('pointerover', () => story.setColor(COLORS.gold));
   story.on('pointerout', () => story.setColor(COLORS.dim));
   story.on('pointerdown', () => {
@@ -149,7 +153,7 @@ export function buildTitle(scene, { onStart, onStory }) {
   // 底部操作说明条
   scene.add.rectangle(480, 626, 960, 28, 0x0a0610, 0.72);
   text(scene, 480, 626,
-    'WASD move · Mouse aim · LMB attack (hold: 3-hit combo) · SPACE roll · RMB throw axe · Wheel / 1 2 weapon · E use · M mute',
+    touchMode.enabled ? 'Left stick: move · Right stick: aim / attack · Roll: dodge · Throw: axe · Switch: weapon · Use: interact · Pause: audio settings' : 'WASD move · Mouse aim · LMB attack (hold: 3-hit combo) · SPACE roll · RMB throw axe · Wheel / 1 2 weapon · E use · M mute',
     12, COLORS.dim, { bold: false });
 
   // 数值导入的自检提示（左下角，说明条上方）。有错就只显示错，不要和「已导入」叠在同一行

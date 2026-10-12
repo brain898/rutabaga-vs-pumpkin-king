@@ -12,6 +12,7 @@ import { playFx } from '../core/fx-anim.js';
 import { createWeapon } from '../core/registry.js';
 import { damageNumber, shake, hurtArc, hurtFlash } from '../core/fx.js';
 import { playStep, warmSteps } from '../core/steps.js';
+import { touchMode } from '../ui/touch.js';
 
 /** 攻击后多少秒内身体保持朝向攻击方向 */
 const AIM_FACE_HOLD = 0.2;
@@ -76,16 +77,17 @@ export class Player {
     this.attackBufT = 0;
     scene.input.mouse?.disableContextMenu();
     scene.input.on('pointerdown', (p) => {
+      if (touchMode.enabled) return;
       if (p.rightButtonDown()) this.secondaryQueued = true;
       if (p.button === 0 && !this.dead) this.attackBufT = ATTACK_BUFFER;
     });
-    scene.input.on('wheel', (p, objs, dx, dy) => { if (!this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
+    scene.input.on('wheel', (p, objs, dx, dy) => { if (!touchMode.enabled && !this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
     // 数字键切武器栏；平时只有 2 栏，3～5 只在隐藏房间扩栏后有用（空栏 setActiveSlot 会忽略）
-    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((k, i) => this.keys[k].on('down', () => run.setActiveSlot(i)));
-    this.keys.Q.on('down', () => run.cycleWeapon(1));
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((k, i) => this.keys[k].on('down', () => { if (!touchMode.enabled) run.setActiveSlot(i); }));
+    this.keys.Q.on('down', () => { if (!touchMode.enabled) run.cycleWeapon(1); });
     // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
     this.dodgeQueued = false;
-    this.keys.SPACE.on('down', () => { this.dodgeQueued = true; });
+    this.keys.SPACE.on('down', () => { if (!touchMode.enabled) this.dodgeQueued = true; });
 
     // 走路脚步声：落脚由走路动画的相位决定（view 每落一步回调一次），这里只管发声
     this.view.onStep = (walkRate) => playStep(walkRate);
@@ -119,8 +121,8 @@ export class Player {
     this.aimLocked = false;
   }
 
-  update(dt) {
-    if (this.dead) { this.body.body.setVelocity(0, 0); this.view.update(this.x, this.y + this.radius, dt, {}); this.weaponSprite.setVisible(false); return; }
+  readInput() {
+    if (touchMode.enabled) return this.scene.touchInput?.read() || { mx: 0, my: 0, aim: this.aim, attack: false };
     const k = this.keys;
     let mx = 0, my = 0;
     if (k.A.isDown || k.LEFT.isDown) mx -= 1;
@@ -129,18 +131,28 @@ export class Player {
     if (k.S.isDown || k.DOWN.isDown) my += 1;
     const m = Math.hypot(mx, my);
     if (m > 0) { mx /= m; my /= m; }
-    const spd = cells(run.moveSpeed()) * this.moveMult;
-
     const p = this.scene.input.activePointer;
     // 摄像机放大了 RENDER_SCALE 倍，pointer.worldX/Y 不会自动按摄像机换算，要自己转成世界坐标
     const wp = this.scene.cameras.main.getWorldPoint(p.x, p.y);
-    if (!this.aimLocked) this.aim = Math.atan2(wp.y - this.y, wp.x - this.x);
+    return { mx, my, aim: Math.atan2(wp.y - this.y, wp.x - this.x), attack: p.leftButtonDown() && p.isDown,
+      dodge: this.dodgeQueued, secondary: this.secondaryQueued };
+  }
+
+  update(dt) {
+    if (this.dead) { this.body.body.setVelocity(0, 0); this.view.update(this.x, this.y + this.radius, dt, {}); this.weaponSprite.setVisible(false); return; }
+    const input = this.readInput();
+    const { mx, my } = input;
+    const m = Math.hypot(mx, my);
+    const spd = cells(run.moveSpeed()) * this.moveMult;
+    if (input.switchWeapon) run.cycleWeapon(1);
+    this.secondaryQueued = !!input.secondary;
+    if (!this.aimLocked) this.aim = input.aim;
     this.inv -= dt;
     this.dodgeInv -= dt;
     this.dodgeCd -= dt;
 
     // 空格：闪避翻滚（大锤前摇这类锁定瞄准的时候不能滚）
-    if (this.dodgeQueued && this.dodgeT <= 0 && this.dodgeCd <= 0 && !this.aimLocked) {
+    if (input.dodge && this.dodgeT <= 0 && this.dodgeCd <= 0 && !this.aimLocked) {
       this.startDodge(m > 0 ? mx : this.faceDirX, m > 0 ? my : this.faceDirY);
     }
     this.dodgeQueued = false;
@@ -149,7 +161,7 @@ export class Player {
     else this.body.body.setVelocity(mx * spd, my * spd);
 
     // 攻击：左键按住就连续出手，但进场景时那次「按着不放」（上一屏点按钮的那一下）不算，要先松开一次
-    const down = p.leftButtonDown() && p.isDown;
+    const down = input.attack;
     if (!down) this.attackArmed = true;
     const holding = down && this.attackArmed;
     this.attackBufT -= dt;

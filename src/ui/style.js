@@ -1,5 +1,6 @@
 // UI 公共样式和小工具。负责人：子 agent E。
 import { RENDER_SCALE } from '../core/screen.js';
+import { touchHitArea } from './touch.js';
 
 export const FONT = 'Trebuchet MS, Verdana, sans-serif';
 
@@ -28,6 +29,7 @@ export function button(scene, x, y, label, onClick, w = 220, h = 52) {
   const bg = scene.add.rectangle(0, 0, w, h, 0x6b3f22).setStrokeStyle(4, 0x1a1020);
   const t = text(scene, 0, 0, label, 22);
   const c = scene.add.container(x, y, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
+  touchHitArea(c);
   c.on('pointerover', () => bg.setFillStyle(0x8a5530));
   c.on('pointerout', () => bg.setFillStyle(0x6b3f22));
   c.on('pointerdown', () => { if (c.enabled !== false) onClick(); });

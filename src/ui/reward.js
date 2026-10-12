@@ -9,6 +9,7 @@ import { rollOffer, isRare, cardText } from '../core/cards.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { text, button, COLORS } from './style.js';
 import { slotSfx } from './slot-sfx.js';
+import { touchHitArea } from './touch.js';
 
 // 卡面模板上各部分的位置（占卡面高度的比例，从上往下量）：圆框中心、标题行、效果行
 const CARD_LAYOUT = {
@@ -163,6 +164,7 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
     scene.events.once('shutdown', () => scene.events.off('update', onUpdate));
 
     const leverZone = scene.add.zone(mx(LEVER.x), my(LEVER.y + 70), 56, 200).setInteractive({ useHandCursor: true });
+    touchHitArea(leverZone);
 
     const slotCost = () => D.slotBase + D.slotInc * run.slotCount;
     msg = text(scene, MACHINE.x, showCards ? 531 : 538, '', 16, COLORS.text, { wrap: 300 });
