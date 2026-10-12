@@ -18,7 +18,7 @@ export class Vampire extends Enemy {
 
   think(dt) {
     const c = this.cfg, p = this.player;
-    this.cd -= dt;
+    this.cd -= dt * this.cdRate;
     const dist = this.distToPlayer(), touch = this.radius + p.radius, reach = touch + cells(c.reach);
     if (this.state === 'bite') {
       this.stop();

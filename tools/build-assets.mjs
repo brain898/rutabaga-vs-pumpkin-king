@@ -47,7 +47,8 @@ const ACTORS = [
 
 // 单个物件：裁掉透明边后，最长边缩到 max。
 const ITEMS = [
-  { key: 'hero_big', file: 'hero.png', max: 512 },  // 标题画面用的大图
+  { key: 'hero_big', file: 'hero.png', max: 512 },  // 标题画面用的大图（没有 title_bg 时的退路）
+  { key: 'title_logo', file: '../1011-启动界面/title_logo.png', max: 1024 },  // 标题 logo（白底，自动去底）
   { key: 'fx_ember', file: '../1011-翻滚火焰/1011-翻滚火焰.png', max: 192 },
   { key: 'gate_closed', file: 'gate_closed.png', max: 384 },
   { key: 'gate_open', file: 'gate_open.png', max: 384 },
@@ -102,6 +103,12 @@ const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1-three-sided-gates-v4.png', 'ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
   { key: 'ground_level2', files: ['ground_level2-three-sided-gates-v4.png', 'ground_level2-three-sided-v3.png', 'ground_level2.png'], width: 1536, height: 1024 },
   { key: 'ground_level3', files: ['ground_level3-three-sided-gates-v4.png', 'ground_level3-three-sided-v3.png', 'ground_level3.png'], width: 1536, height: 1024 },
+  // 标题画面主视觉（10/11），和地面一样整张铺满画面
+  { key: 'title_bg', files: ['../1011-启动界面/title_keyart.png'], width: 1536, height: 1024 },
+  // 开场故事的 4 张分镜（10/12）
+  ...[1, 2, 3, 4].map((i) => ({ key: `intro_${i}`, files: [`../1012-开场动画/intro_${i}.png`], width: 1536, height: 1024 })),
+  // 通关画面的结尾图（10/12）
+  { key: 'ending_1', files: ['../1012-结束画面/ending_1.png'], width: 1536, height: 1024 },
 ];
 
 // 特效帧动画（美术 v4）：03-素材/1010-逐帧动画/特效/<key>_sheet.png，按格子切（正方形 2×2、横版 4×2），

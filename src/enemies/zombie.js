@@ -22,7 +22,7 @@ export class Zombie extends Enemy {
 
   think(dt) {
     const c = this.cfg, p = this.player;
-    this.cd -= dt;
+    this.cd -= dt * this.cdRate;
     const dist = this.distToPlayer(), touch = this.radius + p.radius;
     if (this.state === 'stun') {
       this.stop();
@@ -50,7 +50,7 @@ export class Zombie extends Enemy {
         this.view.squash(1.3, 0.78, 160); // 冲出去时拉长一下
       }
     } else if (this.state === 'dash') {
-      this.moveAngle(this.dir, c.dash);
+      this.moveAngle(this.dir, c.dash, this.clockBuff?.dash ?? 1); // 冲刺独立倍率，减速仍生效
       this.holdPose(this.t > c.dashDur - 0.12 ? 1 : 2); // 冲出去 → 全速冲刺
       if (!this.hitDone && dist < touch + 2) { this.hurtPlayer(c.dmg); this.hitDone = true; }
       this.t -= dt;

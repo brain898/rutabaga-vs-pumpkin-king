@@ -18,7 +18,7 @@ export class Witch extends Enemy {
 
   think(dt) {
     const c = this.cfg;
-    this.cd -= dt;
+    this.cd -= dt * this.cdRate;
     const dist = this.distToPlayer(), a = this.angleToPlayer(), keep = cells(c.keep), band = cells(c.band);
     if (this.cast > 0) { // 施法小动作：绿光 + 挤压，不停步
       this.cast -= dt;
@@ -49,7 +49,7 @@ export class Witch extends Enemy {
     this.playPose([[2, 0.16], [3, 0.22]]);
     sfx.witchCast(this.x);
     const s = makeShot(this, this.x + Math.cos(a) * this.radius, this.y + Math.sin(a) * this.radius, shot);
-    const sp = cells(c.pspd), dmg = this.dmg(c.dmg), range = cells(c.range);
+    const sp = cells(c.pspd) * this.projSpd, dmg = this.dmg(c.dmg), range = cells(c.range);
     s.body.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
     let flown = 0, spin = Math.random() * 6;
     s.tick = (dt) => {

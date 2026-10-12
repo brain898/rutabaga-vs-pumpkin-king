@@ -6,7 +6,7 @@ import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
 import { music } from '../core/music.js';
-import { buildTitle, buildReward, buildDeck, buildGameOver, buildVictory } from '../ui/index.js';
+import { buildTitle, buildIntro, introSeen, buildReward, buildDeck, buildGameOver, buildVictory } from '../ui/index.js';
 import { makeNode, totalRooms } from '../core/route.js';
 import { CONFIG } from '../config/index.js';
 
@@ -42,7 +42,23 @@ export class TitleScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
-    buildTitle(this, { onStart: () => startRun(this) });
+    // 第一次玩先放开场故事；看过就直接开局。STORY 按钮随时重看
+    buildTitle(this, {
+      onStart: () => (introSeen() ? startRun(this) : this.scene.start('Intro')),
+      onStory: () => this.scene.start('Intro'),
+    });
+  }
+}
+
+/** 开场故事（分镜 + 旁白），放完或跳过后开新的一局 */
+export class IntroScene extends Phaser.Scene {
+  constructor() { super('Intro'); }
+  create() {
+    setupCamera(this);
+    buildIntro(this, { onDone: () => startRun(this) });
+  }
+  update(time, delta) {
+    music.tick(Math.min(0.05, delta / 1000), null);
   }
 }
 
@@ -78,6 +94,10 @@ export class VictoryScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
-    buildVictory(this, { onBack: () => this.scene.start('Title') });
+    buildVictory(this, {
+      stats: { time: run.stats.time, kills: run.stats.kills, cards: run.cards.length, damage: run.stats.damageTaken },
+      onBack: () => this.scene.start('Title'),
+      onRetry: () => startRun(this),
+    });
   }
 }

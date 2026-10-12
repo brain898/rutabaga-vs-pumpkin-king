@@ -8,7 +8,7 @@ export const LEVELS = [
   {
     name: 'The Rutabaga Field',
     ground: 'ground_level1',
-    length: 4,
+    length: 5, // 3次中间选门，奖励房上限不变，每关至少3场战斗
     hpMul: 0.7, atkMul: 1,
     first: { type: 'combat', spawns: { vamp: 2 }, layout: 'tutorial' },
     last: { type: 'guard', spawns: { zomb: 1, vamp: 2, witch: 1 } },
@@ -20,7 +20,7 @@ export const LEVELS = [
   {
     name: 'The Pumpkin Patch',
     ground: 'ground_level2',
-    length: 4,
+    length: 5,
     hpMul: 1, atkMul: 1.1,
     first: { type: 'combat', spawns: { vamp: 3, zomb: 1 } },
     last: { type: 'guard', spawns: { vamp: 2, zomb: 2, skel: 1, witch: 1 } },
@@ -30,7 +30,7 @@ export const LEVELS = [
   {
     name: "The Pumpkin King's Manor",
     ground: 'ground_level3',
-    length: 4,
+    length: 5,
     hpMul: 1.2, atkMul: 1.2,
     first: { type: 'combat', spawns: { zomb: 2, vamp: 2 } },
     last: { type: 'boss', spawns: { king: 1, skel: 2 } },
@@ -68,10 +68,12 @@ export const MIDNIGHT = {
   enabled: true,
   startHour: 21,
   roomSeconds: 30, // 每间战斗房秒数【建议】
-  stages: [ // 整点移速、伤害和泛红【建议】
-    { hour: 22, spd: 1.1, dmg: 1.08, tint: 0xffe5df },
-    { hour: 23, spd: 1.2, dmg: 1.16, tint: 0xffc4b8 },
-    { hour: 24, spd: 1.3, dmg: 1.25, tint: 0xff9a8a },
+  // spd：走路移速倍率；dmg：伤害倍率；cd：攻击冷却倍率，越小出招越频繁。
+  // pspd：怪物弹速倍率；dash：僵尸冲刺速度倍率，独立于 spd。未写的倍率默认 1。
+  stages: [ // 22、23 点小幅加压，午夜明显跳档；tint 为常驻泛红。
+    { hour: 22, spd: 1.1, dmg: 1.08, cd: 1, pspd: 1, tint: 0xffe5df },
+    { hour: 23, spd: 1.2, dmg: 1.16, cd: 1, pspd: 1, tint: 0xffc4b8 },
+    { hour: 24, spd: 1.5, dmg: 1.25, cd: 0.6, pspd: 1.3, dash: 1.3, tint: 0xff9a8a },
   ],
   warn: 5,
   bonus: { perSeconds: 10, max: 2 }, // 剩余秒数向下取整换南瓜，最多够抽一次老虎机【建议】

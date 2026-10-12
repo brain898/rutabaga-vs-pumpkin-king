@@ -7,8 +7,9 @@
 //   - 挥空的出招是「呼」（扫频带通噪声，起音放慢一点才像风声），比命中轻，打中和没打中一听就分得开；
 //   - 奖励类（南瓜、心、清场、拿武器）用大调拨弦音，越连越高；坏事（受伤、死亡）用往下走、带点失真的音。
 import { CONFIG } from '../config/index.js';
-import { onAudioReady, setVolume } from './audio.js';
-import { play, tone, noise, rnd, note, pluck, panOf, audioState } from './sfx-kit.js';
+import { onAudioReady } from './audio.js';
+import { applyVolumes } from './settings.js';
+import { play, sample, tone, noise, rnd, note, pluck, panOf, audioState } from './sfx-kit.js';
 
 export { audioState };
 
@@ -34,15 +35,19 @@ export const sfx = {
   // ================= 主角 =================
   /** 翻滚：衣服带起的一阵风，起音放慢才像「呼」 */
   roll: () => play('player', (t) => {
+    if (sample(t, 'player_roll')) return;
     const k = rnd(0.06);
     noise(t, 0.26, 'bandpass', 450 * k, 1900 * k, 0.6, { q: 1.3, attack: 0.05 });
     noise(t + 0.03, 0.14, 'lowpass', 700, 250, 0.3, { attack: 0.02 });
   }),
   /** 主角受伤：一记带失真的闷击 + 往下掉的「呃」（锯齿波过共振峰），血少时再叠两声警报 */
   hurt: (lowHp = false) => play('player', (t) => {
-    tone(t, 0.16, 'sine', 170, 55, 1, { drive: 2 });
-    noise(t, 0.09, 'bandpass', 1600, 700, 0.7, { q: 1 });
-    tone(t + 0.01, 0.2, 'sawtooth', 330 * rnd(0.05), 170, 0.32, { lp: [1400, 500], lpQ: 4, attack: 0.008 });
+    if (!sample(t, 'hurt_player')) {
+      tone(t, 0.16, 'sine', 170, 55, 1, { drive: 2 });
+      noise(t, 0.09, 'bandpass', 1600, 700, 0.7, { q: 1 });
+      tone(t + 0.01, 0.2, 'sawtooth', 330 * rnd(0.05), 170, 0.32, { lp: [1400, 500], lpQ: 4, attack: 0.008 });
+    }
+    // 警报是低血量提示，不随受伤素材一起替换。
     if (lowHp) { tone(t + 0.16, 0.1, 'square', 880, 880, 0.08, { lp: 2200 }); tone(t + 0.3, 0.12, 'square', 660, 660, 0.08, { lp: 2200 }); }
   }, { gap: 0.08, key: 'hurt' }),
   /** 主角倒下：一记重击，然后一段往下沉的哀鸣 */
@@ -66,30 +71,38 @@ export const sfx = {
     const [pk, vk] = HIT_WEIGHT[weapon] || [1, 1];
     const k = pk * rnd(0.07), v = vk * (crit ? 1.15 : 1);
     return play('hit', (t) => {
-      tone(t, 0.11, 'sine', 230 * k, 62, 0.95 * v, { attack: 0.002 });
-      noise(t, 0.05, 'bandpass', 2300 * k, 1000, 0.8 * v, { q: 0.9, attack: 0.001 });
-      noise(t + 0.008, 0.13, 'lowpass', 1700 * k, 380, 0.42 * v, { q: 1.4 });
-      HIT_FLAVOR[weapon]?.(t, k);
+      const key = { sword: 'hit_sword', bow: 'hit_sword', staff: 'hit_sword', axe: 'hit_heavy', hammer: 'hit_heavy' }[weapon];
+      if (!key || !sample(t, key, { vol: CONFIG.audio.sfx.sampleHits?.[weapon] ?? 1 })) {
+        tone(t, 0.11, 'sine', 230 * k, 62, 0.95 * v, { attack: 0.002 });
+        noise(t, 0.05, 'bandpass', 2300 * k, 1000, 0.8 * v, { q: 0.9, attack: 0.001 });
+        noise(t + 0.008, 0.13, 'lowpass', 1700 * k, 380, 0.42 * v, { q: 1.4 });
+        HIT_FLAVOR[weapon]?.(t, k);
+      }
       if (crit) { tone(t + 0.01, 0.32, 'sine', 2093, 2093, 0.22); tone(t + 0.01, 0.24, 'sine', 3136, 3136, 0.12); }
     }, { gap: 0.03, key: 'hit', pan });
   },
   /** 怪物被打死：南瓜头碎开（失真的低通噪声 + 下坠的低音 + 几块碎渣），每种怪再叠一层自己的特色 */
   kill: ({ type, x } = {}) => play('hit', (t) => {
-    const k = rnd(0.06);
-    tone(t, 0.22, 'sine', 160 * k, 42, 0.9);
-    noise(t, 0.3, 'lowpass', 3200 * k, 180, 0.75, { q: 0.8, drive: 3 });
-    for (let i = 0; i < 4; i++) noise(t + 0.04 + Math.random() * 0.12, 0.03, 'bandpass', 1800 + Math.random() * 2200, 1500, 0.25, { q: 6 });
-    if (type === 'skel') sfx._bones(t + 0.02, 6);
-    else if (type === 'witch') tone(t + 0.03, 0.4, 'triangle', 1100, 180, 0.22, { vib: [11, 40] });
-    else if (type === 'vamp') { tone(t + 0.03, 0.12, 'sine', 2600, 3400, 0.1); tone(t + 0.13, 0.14, 'sine', 2900, 3800, 0.08); }
-    else if (type === 'zomb') tone(t + 0.02, 0.45, 'sawtooth', 120, 70, 0.22, { lp: [700, 250], vib: [7, 5] });
+    const sampled = sample(t, 'kill_pumpkin');
+    if (!sampled) {
+      const k = rnd(0.06);
+      tone(t, 0.22, 'sine', 160 * k, 42, 0.9);
+      noise(t, 0.3, 'lowpass', 3200 * k, 180, 0.75, { q: 0.8, drive: 3 });
+      for (let i = 0; i < 4; i++) noise(t + 0.04 + Math.random() * 0.12, 0.03, 'bandpass', 1800 + Math.random() * 2200, 1500, 0.25, { q: 6 });
+    }
+    // 材质层只在采样成功时减半，兜底和关开关时完整恢复旧音。
+    const v = sampled ? 0.5 : 1;
+    if (type === 'skel') sfx._bones(t + 0.02, 6, v);
+    else if (type === 'witch') tone(t + 0.03, 0.4, 'triangle', 1100, 180, 0.22 * v, { vib: [11, 40] });
+    else if (type === 'vamp') { tone(t + 0.03, 0.12, 'sine', 2600, 3400, 0.1 * v); tone(t + 0.13, 0.14, 'sine', 2900, 3800, 0.08 * v); }
+    else if (type === 'zomb') tone(t + 0.02, 0.45, 'sawtooth', 120, 70, 0.22 * v, { lp: [700, 250], vib: [7, 5] });
   }, { gap: 0.04, key: 'kill', pan: panOf(x) }),
   /** 骨头互相磕的「咔啦啦」（骷髅散架、被打死共用） */
-  _bones(t, n = 6) {
+  _bones(t, n = 6, v = 1) {
     for (let i = 0; i < n; i++) {
       const ts = t + i * 0.035 + Math.random() * 0.025, f = 1800 + Math.random() * 1600;
-      noise(ts, 0.035, 'bandpass', f, f * 0.8, 0.45, { q: 9 });
-      tone(ts, 0.04, 'triangle', f * 0.6, f * 0.5, 0.06);
+      noise(ts, 0.035, 'bandpass', f, f * 0.8, 0.45 * v, { q: 9 });
+      tone(ts, 0.04, 'triangle', f * 0.6, f * 0.5, 0.06 * v);
     }
   },
 
@@ -101,6 +114,7 @@ export const sfx = {
   }, { gap: 0.07, key: 'spawn', pan: panOf(x) }),
   /** 女巫扔诅咒：带颤音往上飘的「呜~」 */
   witchCast: (x) => play('enemy', (t) => {
+    if (sample(t, 'witch_cast')) return;
     tone(t, 0.32, 'triangle', 420, 980, 0.3, { vib: [13, 35], attack: 0.04 });
     noise(t, 0.28, 'bandpass', 1500, 3800, 0.22, { q: 3, attack: 0.05 });
   }, { gap: 0.1, key: 'witch', pan: panOf(x) }),
@@ -126,6 +140,7 @@ export const sfx = {
   }, { gap: 0.3, key: 'groan', pan: panOf(x) }),
   /** 骷髅散架成一堆骨头 */
   collapse: (x) => play('enemy', (t) => {
+    if (sample(t, 'bones_collapse')) return;
     sfx._bones(t, 8);
     tone(t, 0.15, 'sine', 140, 60, 0.4);
   }, { gap: 0.05, key: 'collapse', pan: panOf(x) }),
@@ -212,6 +227,7 @@ export const sfx = {
     pickAt = now;
     const k = 2 ** (pickCombo / 12);
     return play('pickup', (t) => {
+      if (sample(t, 'pickup_pumpkin', { rate: k })) return;
       pluck(t, note('E5') * k, 0.3, 0.12, 'square');
       pluck(t + 0.055, note('B5') * k, 0.26, 0.18, 'triangle');
     }, { gap: 0.04, key: 'pumpkin' });
@@ -246,6 +262,7 @@ export const sfx = {
   }, { gap: 0.1, key: 'catch' }),
   /** 清场：一段短小号角（大调琶音收在主音上），告诉玩家这间打完了 */
   clear: () => play('ui', (t) => {
+    if (sample(t, 'clear_fanfare')) return;
     ['G4', 'C5', 'E5', 'G5'].forEach((n, i) => {
       const f = note(n);
       tone(t + i * 0.09, 0.2, 'square', f, f, 0.1, { lp: 2600 });
@@ -269,9 +286,6 @@ export function toggleMute(scene) {
   audioState.muted = !audioState.muted;
   scene.sound.mute = audioState.muted;
   // 背景音乐和音效都走 core/audio.js 的总线，不归 Phaser 管；还没解锁音频就等解锁后再设
-  onAudioReady(() => {
-    setVolume('music', audioState.muted ? 0 : CONFIG.audio.music ?? 1);
-    setVolume('sfx', audioState.muted ? 0 : CONFIG.audio.sfx?.volume ?? 1);
-  });
+  onAudioReady(applyVolumes);
   return audioState.muted;
 }

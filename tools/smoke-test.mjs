@@ -140,6 +140,12 @@ try {
   const startP = await toPage(480, 520);
   await page.mouse.move(startP.x, startP.y);
   await page.mouse.down();
+  // 第一次开始先放开场故事：看一页，按 ESC 跳过（左键一直按着，进房间后照样不该出手）
+  await waitScene('Intro');
+  await sleep(2200);
+  await shot('01b-intro');
+  check(await evalDev(() => window.__dev.game.scene.getScene('Intro').children.list.some((o) => o.type === 'Text' && o.text.length > 10)), '开场故事有旁白字幕');
+  await page.keyboard.press('Escape');
   await waitScene('Room');
   await sleep(350);
   const autoAtk = await evalDev(() => {
@@ -234,6 +240,8 @@ try {
   const goal = { top: [480, 30], left: [10, 336], right: [950, 336] }[target.wall];
   // 先走到门前一格，再直走进去（侧门要先对齐高度）
   if (target.wall !== 'top') await walkTo(target.wall === 'left' ? 120 : 840, 336, 10);
+  // 上方门正前方可能刷一根灯柱，直线会被挡住：先绕到左上再斜着进门
+  else await walkTo(390, 110, 12);
   await walkTo(goal[0], goal[1], 15, async () => (await evalDev(() => window.__dev.run.roomIndex)) !== 0);
   await sleep(900);
   const room2 = await evalDev(() => ({ i: window.__dev.run.roomIndex, type: window.__dev.run.node.type, entry: window.__dev.run.node.entry }));
@@ -245,9 +253,13 @@ try {
   const dirKey = r0.p.x > 480 ? 'a' : 'd';
   await setKeys([dirKey]);
   await page.keyboard.press('Space');
-  await sleep(60);
-  const roll = await evalDev(() => { const p = window.__dev.ctx().player; return { started: p.rolling || p.dodgeCd > 0, inv: p.dodgeInv > 0 || p.rolling }; });
-  await sleep(150);
+  // 软件渲染只有 10 帧左右，按下后可能还没跑到下一帧，轮询等翻滚开始而不是死等 60ms
+  let roll = { started: false, inv: false };
+  for (let i = 0; i < 30 && !roll.started; i++) {
+    await sleep(20);
+    roll = await evalDev(() => { const p = window.__dev.ctx().player; return { started: p.rolling || p.dodgeCd > 0, inv: p.dodgeInv > 0 || p.rolling }; });
+  }
+  for (let i = 0; i < 40 && (await evalDev(() => window.__dev.ctx().player.rolling)); i++) await sleep(20);
   await setKeys([]);
   const r1 = await state();
   check(roll.started && roll.inv && Math.abs(r1.p.x - r0.p.x) > 60, `空格翻滚：翻滚中无敌，x ${r0.p.x | 0} → ${r1.p.x | 0}`);

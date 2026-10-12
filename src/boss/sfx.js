@@ -2,7 +2,7 @@
 // 走 sfx 总线的 'boss' 组（CONFIG.audio.sfx.groups.boss），再乘 CONFIG.boss.sfx.volume（0 = 关掉）。
 // 招式预警音是给玩家的提示，要比小怪的声音明显：蓄力有越来越近的低吼 / 鼓点，出手有一下明确的爆发。
 import { CONFIG } from '../config/index.js';
-import { play, tone, noise } from '../core/sfx-kit.js';
+import { play, sample, tone, noise } from '../core/sfx-kit.js';
 
 /** 老配置 0.45 是按「各自直连扬声器、很轻」调的，换到总线后统一乘 2 回到差不多的比例 */
 const vol = () => Math.min(1, (CONFIG.boss.sfx?.volume ?? 0) * 2);
@@ -67,6 +67,7 @@ export const bossSfx = {
   /** 进狂暴：吼叫（两层失谐锯齿过一个慢慢关上的低通，像喉咙里出来的） */
   roar() {
     boss((t, v) => {
+      if (sample(t, 'boss_roar', { vol: v })) return;
       tone(t, 1.0, 'sawtooth', 120, 60, 0.45 * v, { attack: 0.08, lp: [2200, 500], lpQ: 3, vib: [9, 5], drive: 2 });
       tone(t, 1.0, 'sawtooth', 123, 58, 0.35 * v, { attack: 0.08, lp: [2000, 450] });
       noise(t, 0.9, 'bandpass', 600, 250, 0.5 * v, { q: 0.9, attack: 0.08 });

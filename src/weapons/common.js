@@ -1,7 +1,7 @@
 // 武器共用小工具：弹道生成、挥砍弧光、合成音效（挂在 PLAYER_ATTACK 上）。
 import { bus, EV } from '../core/events.js';
 import { imageInfo, tex } from '../core/assets.js';
-import { play, tone, noise, rnd } from '../core/sfx-kit.js';
+import { play, sample, tone, noise, rnd } from '../core/sfx-kit.js';
 import { playFx } from '../core/fx-anim.js';
 
 /**
@@ -159,7 +159,12 @@ const SFX = {
   },
 };
 /** 放某把武器的出招音效（__dev.sfxTest 试听也用它） */
-export const playWeaponSfx = (weapon, kind) => play('weapon', (t) => (SFX[weapon] || SFX.sword)(t, kind));
+export const playWeaponSfx = (weapon, kind) => play('weapon', (t) => {
+  const key = { sword: 'swing_sword', axe: 'swing_heavy', hammer: 'slam_hammer', bow: 'shot_bow', staff: 'cast_staff' }[weapon];
+  // 飞斧要保留旋转的振幅调制，短挥斧素材不能代替飞行声。
+  if (!(weapon === 'axe' && kind === 'throw') && key && sample(t, key)) return;
+  (SFX[weapon] || SFX.sword)(t, kind);
+});
 
 let sfxOn = false;
 /** 全局只装一次：每次 PLAYER_ATTACK 出一声（大锤在砸地那一刻才发事件，前摇不出声） */

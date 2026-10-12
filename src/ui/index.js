@@ -3,3 +3,4 @@ export { createHud } from './hud.js';
 export { buildReward } from './reward.js';
 export { buildDeck } from './deck.js';
 export { buildTitle, buildGameOver, buildVictory } from './screens.js';
+export { buildIntro, introSeen } from './intro.js';

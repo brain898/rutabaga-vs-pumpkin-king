@@ -45,6 +45,28 @@ export const AUDIO = {
    * 控制台 __dev.sfxMix('hit', 0.8) 可以边玩边调某一组，__dev.sfxTest() 把所有音效挨个放一遍。
    */
   sfx: {
+    /** 关闭后恢复原合成音；加载中或解码失败也逐声自动兜底。 */
+    useSamples: true,
+    /** 同一命中素材复用给多把武器，仍保留旧版轻箭、重锤的音量差。 */
+    sampleHits: { sword: 0.9998, axe: 1, hammer: 1.5227, bow: 0.8643, staff: 0.8484 },
+    /** 素材峰值统一到 -3dB，再按总线后的 50ms 短时 RMS 单独校准。 */
+    samples: {
+      hit_sword: 0.399,
+      hit_heavy: 0.2318,
+      kill_pumpkin: 0.6129,
+      hurt_player: 0.5621,
+      swing_sword: 0.0978,
+      swing_heavy: 0.1361,
+      slam_hammer: 0.5609,
+      shot_bow: 0.856,
+      cast_staff: 0.2006,
+      pickup_pumpkin: 0.6009,
+      clear_fanfare: 0.9068,
+      bones_collapse: 0.3639,
+      witch_cast: 0.3033,
+      boss_roar: 0.5841,
+      player_roll: 0.1395,
+    },
     /** sfx 总线总音量 */
     volume: 1,
     /** 限幅压缩：压住很多音效同时响时的峰值。threshold 越低越「挤」，攻击很短才压得住打击的瞬态 */

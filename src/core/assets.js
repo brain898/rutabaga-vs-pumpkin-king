@@ -109,3 +109,6 @@ export function animKeys() { return Object.keys(manifest.anims); }
  * 由 core/steps.js 拿 url 自己 fetch + decodeAudioData。
  */
 export function audioInfo(key) { return manifest.audio?.[key] || null; }
+
+/** 按前缀预热音效，清单是唯一来源，新增素材不用再维护一份加载列表。 */
+export function audioKeys(prefix = '') { return Object.keys(manifest.audio || {}).filter((key) => key.startsWith(prefix)); }

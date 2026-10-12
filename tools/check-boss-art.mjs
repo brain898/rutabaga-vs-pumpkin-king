@@ -85,7 +85,7 @@ try {
       await page.evaluate(() => {
         const k = window.__dev.bossInRoom();
         k.enterGap();
-        window.__dev.bossHp(15);
+        window.__dev.bossPhase2(15);
       });
       await capture(keyFor(2, 'special'), 0, 'phase2-roar');
       await page.waitForFunction(() => window.__dev.bossInRoom().state === 'gap');
@@ -119,22 +119,22 @@ try {
   }
   assert.equal(await page.evaluate(() => window.__art.shockwave), true);
 
-  // 出招中掉到狂暴阈值：先切二阶段同招姿势，收招后再吼叫。
+  // 第一管血在出招中归零：立即打断回血吼叫，溢出伤害不带入。
   await page.evaluate(() => {
     const d = window.__dev, k = d.bossInRoom();
     k.phase = 1; k.view.setTexture('boss_phase1'); k.pendingRoar = false;
-    d.bossAttack('charge'); d.bossHp(15);
+    k.hittable = true; d.bossAttack('charge'); k.takeHit(99999, {});
+    if (k.phase !== 2 || k.hp !== k.maxHp * d.CONFIG.boss.phase2HpRatio || k.hittable) throw new Error('phase transition failed');
   });
-  await capture('boss_phase2_charge', 0);
-  await capture('boss_phase2_charge', 1);
   await capture('boss_phase2_special', 0);
+  await page.waitForFunction(() => window.__dev.bossInRoom().hittable);
 
   await page.evaluate(() => window.__dev.bossInRoom().takeHit(99999, {}));
   await page.waitForFunction(() => window.__art.death.includes(3), null, { timeout: 15000 });
   assert.deepEqual(await page.evaluate(() => window.__art.death), [1, 2, 3]);
   await page.waitForFunction(() => window.__dev.scene() === 'Victory', null, { timeout: 15000 });
   await page.screenshot({ path: path.join(shots, 'victory.png') });
-  console.log('deferred roar, death 1-3, shockwave and Victory passed');
+  console.log('immediate phase transition, death 1-3, shockwave and Victory passed');
 
   for (const level of [2, 3]) {
     await page.goto(base + `?level=${level}&god=1`);

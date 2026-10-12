@@ -85,6 +85,10 @@ export class Enemy {
   get clockBuff() { return this.type === 'king' ? null : CONFIG.midnight.stages[this.stage - 1]; }
   get enraged() { return this.stage === CONFIG.midnight.stages.length; }
   get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.clockBuff?.spd ?? 1); }
+  /** 冷却递减速率：切档立即影响剩余冷却，包括出生时的随机冷却 */
+  get cdRate() { return 1 / (this.clockBuff?.cd ?? 1); }
+  /** 怪物弹速倍率，南瓜王和缺省档位保持 1 */
+  get projSpd() { return this.clockBuff?.pspd ?? 1; }
 
   /** 减速 pct%，持续 dur 秒（干草雾、Root Snare 用）。pct = 100 就是定身 */
   applySlow(pct, dur, tint = 0x9a8cff) {
@@ -94,7 +98,7 @@ export class Enemy {
     this.slowT = Math.max(this.slowT, dur);
   }
 
-  /** 午夜狂暴：移速、伤害变高，常驻泛红（见 config/levels.js 的 MIDNIGHT） */
+  /** 午夜狂暴：移速、伤害、出招频率和弹速提高，常驻泛红（见 MIDNIGHT） */
   enrage() {
     this.setClockStage(CONFIG.midnight.stages.length);
   }
@@ -122,9 +126,9 @@ export class Enemy {
     const a = Math.atan2(y - this.y, x - this.x);
     this.moveAngle(a, speed);
   }
-  /** 以 speed（格/秒）朝 angle 方向走 */
-  moveAngle(angle, speed) {
-    const v = cells(speed) * this.slowFactor;
+  /** 以 speed（格/秒）朝 angle 方向走；特殊移动可指定时钟倍率，仍保留所有减速 */
+  moveAngle(angle, speed, clockSpeed = this.clockBuff?.spd ?? 1) {
+    const v = cells(speed) * (this.slowT > 0 ? this.slowF : 1) * clockSpeed;
     this.body.body.setVelocity(Math.cos(angle) * v, Math.sin(angle) * v);
     this.faceX = Math.cos(angle);
   }

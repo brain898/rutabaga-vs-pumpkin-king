@@ -33,6 +33,7 @@ export class RoomScene extends Phaser.Scene {
     this.cleared = false;
     this.leaving = false;
     this.overlay = false;
+    this.input.enabled = true;
     this.lastTickSec = -1;
     if (CONFIG.drops.rerollReset) run.rerollCount = 0;
 
@@ -90,13 +91,76 @@ export class RoomScene extends Phaser.Scene {
     listen(this, EV.PLAYER_DEAD, () => {
       this.time.delayedCall(1200, () => this.scene.start('GameOver'));
     });
-    this.input.keyboard.on('keydown-M', () => {
+    const muteKey = (e) => {
+      if (e.repeat) return;
       const m = toggleMute(this);
       floatText(this, player.x, player.y - 70, m ? 'Sound off' : 'Sound on', '#bfae98');
+    };
+    this.input.keyboard.on('keydown-M', muteKey);
+    const pauseKey = (e) => {
+      if (e.repeat || !this.input.enabled || this.cleared || this.leaving || this.overlay || player.dead || !info.fight) return;
+      e.stopPropagation();
+      const held = [...new Set([...this.input.keyboard.keys.filter((k) => k?.isDown).map((k) => k.keyCode), ...(this.pauseHeld || [])])];
+      this.input.enabled = false;
+      // Phaser 3.90 的 tween 使用墙钟计时；扣掉暂停时长，恢复时不追赶动画。
+      this.events.once('pause', () => {
+        const pausedAt = Date.now();
+        this.events.once('resume', () => {
+          const elapsed = Date.now() - pausedAt;
+          this.tweens.startTime += elapsed;
+          this.tweens.prevTime += elapsed;
+        });
+      });
+      this.scene.pause();
+      this.scene.launch('Pause', { room: this, held });
+    };
+    this.input.keyboard.on('keydown-ESC', pauseKey);
+    this.input.keyboard.on('keydown-P', pauseKey);
+    this.events.once('shutdown', () => {
+      this.input.keyboard.off('keydown-M', muteKey);
+      this.input.keyboard.off('keydown-ESC', pauseKey);
+      this.input.keyboard.off('keydown-P', pauseKey);
+      this.releasePauseKeys?.();
     });
     music.play(info.boss ? 'boss' : 'battle');   // 同一首已经在播（从上一间走过来）就接着放，不重头开始
     this.cameras.main.fadeIn(250, 18, 13, 10);
     bus.emit(EV.ROOM_ENTER, { index: info.index, level: info.level, room: info.room, boss: info.boss, type: info.type });
+  }
+
+  /** 清掉暂停前及面板期间的输入，按住的键必须松开后再按才生效。 */
+  resetPauseInput(held) {
+    this.releasePauseKeys?.();
+    this.input.keyboard.resetKeys();
+    for (const p of this.input.manager.pointers) {
+      const pos = p.position.clone();
+      p.reset();
+      p.position.copy(pos);
+      p.prevPosition.copy(pos);
+    }
+    const player = this.ctx.player;
+    player.attackBufT = 0;
+    player.attackArmed = false;
+    player.secondaryQueued = false;
+    player.dodgeQueued = false;
+    player.body.body.setVelocity(0, 0);
+    const blocked = [...held].map((code) => this.input.keyboard.keys[code]).filter(Boolean);
+    this.pauseHeld = new Set(blocked.map((k) => k.keyCode));
+    blocked.forEach((k) => { k.enabled = false; });
+    const release = (e) => {
+      blocked.filter((k) => k.keyCode === e.keyCode).forEach((k) => { k.enabled = true; });
+      this.pauseHeld.delete(e.keyCode);
+      if (!this.pauseHeld.size) cleanup();
+    };
+    const cleanup = () => {
+      blocked.forEach((k) => { k.enabled = true; });
+      window.removeEventListener('keyup', release);
+      window.removeEventListener('blur', cleanup);
+      this.pauseHeld.clear();
+      this.releasePauseKeys = null;
+    };
+    this.releasePauseKeys = cleanup;
+    window.addEventListener('keyup', release);
+    window.addEventListener('blur', cleanup);
   }
 
   spawnWave(info) {

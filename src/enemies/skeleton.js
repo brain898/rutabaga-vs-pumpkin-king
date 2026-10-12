@@ -25,7 +25,7 @@ export class Skeleton extends Enemy {
   think(dt) {
     const c = this.cfg;
     if (this.state === 'pile') return this.thinkPile(dt);
-    if (!this.bone) this.cd -= dt;
+    if (!this.bone) this.cd -= dt * this.cdRate;
     const dist = this.distToPlayer(), a = this.angleToPlayer(), keep = cells(c.keep), band = cells(c.band);
     if (this.state === 'wind') {
       this.stop();
@@ -61,7 +61,8 @@ export class Skeleton extends Enemy {
     const c = this.cfg, shot = CONFIG.display.monsters.skel.shot, scene = this.scene;
     sfx.boneThrow(this.x);
     const s = makeShot(this, this.x + Math.cos(a) * this.radius, this.y + Math.sin(a) * this.radius, shot);
-    const sp = cells(c.boneSpd), dmg = this.dmg(c.dmg), range = cells(c.boneRange), me = this;
+    // 去程、回程共用加速后的 sp；累计飞行距离仍与原 boneRange 比较，射程不变。
+    const sp = cells(c.boneSpd) * this.projSpd, dmg = this.dmg(c.dmg), range = cells(c.boneRange), me = this;
     const glow = scene.add.circle(s.x, s.y, 16, 0x7dff3a, 0.28).setStrokeStyle(2, 0xb6ff7a, 0.5);
     s.body.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
     s.phase = 'out';

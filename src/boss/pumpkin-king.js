@@ -1,6 +1,6 @@
 // 南瓜王（v2 第五节）。负责人：子 agent C。
-// 出招循环：玩家远时按 pattern（冲撞 → 冲撞 → 砸南瓜）循环，玩家在 nearDist 内时优先践踏；每招之间间隔 gap 秒，间隔里慢慢走向玩家。
-// 血量 ≤ enrageAt 进狂暴：换二阶段立绘、吼一声，循环换成 patternEnraged，间隔 gapEnraged，蓄力变短，冲撞没撞到不停顿，一次扔两个南瓜。
+// 近处优先践踏，中距离按pattern，超过farDist优先炸弹；间隔里主动逼近玩家。
+// 第一管血归零恢复 phase2HpRatio 血量并立即无敌吼叫；二阶段再归零才死亡，溢出伤害不带入。
 // 身体接触不扣血，只有招式扣血；不吃击退；和玩家互相穿过。死亡时房间里其余的怪一起消失，播 1.3 秒左右的爆炸演出。
 //
 // 状态（this.state）：gap 招式间隔 / roar 进狂暴吼叫 / chargeWind 冲撞蓄力 / chargeGo 冲撞中 / stun 冲撞没撞到发呆 /
@@ -119,17 +119,18 @@ export class PumpkinKing extends Enemy {
 
   thinkGap() {
     const c = this.cfg;
-    // 离得很远时慢慢走近，但停在 walkStopDist 外，不主动走进「靠近」范围（否则站着不动的玩家永远只会看到践踏）
+    // 主动逼近到walkStopDist，进入nearDist后才选践踏。
     if (c.walkSpd > 0 && this.distToPlayer() > cells(c.walkStopDist)) this.moveToward(this.player.x, this.player.y, c.walkSpd);
     else { this.stop(); this.faceX = Math.cos(this.angleToPlayer()); }
     if (this.t <= 0) this.nextMove();
   }
 
-  /** 选下一招：近处优先践踏（不推进循环），否则按循环出招 */
+  /** 近处践踏、远处炸弹（不推进循环），中距离按循环出招 */
   nextMove() {
     const c = this.cfg;
     const stompNear = this.enraged ? c.stompWhenNearEnraged : c.stompWhenNear;
     if (stompNear && this.distToPlayer() <= cells(c.nearDist)) { this.startStomp(); return; }
+    if (this.distToPlayer() > cells(c.farDist)) { this.startBomb(); return; }
     const pat = this.enraged ? c.patternEnraged : c.pattern;
     const move = pat[this.pi % pat.length];
     this.pi++;
@@ -142,25 +143,32 @@ export class PumpkinKing extends Enemy {
   // ---------------------------------------------------------------- 狂暴
 
   takeHit(amount, o) {
+    if (!this.alive || !this.hittable) return;
     super.takeHit(amount, o);
     bus.emit(EV.BOSS_HP, { hp: Math.max(0, this.hp), maxHp: this.maxHp });
-    if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp * this.cfg.enrageAt) this.enrage();
   }
 
   enrage() {
+    if (!this.alive || this.phase === 2) return;
+    this.clearPose();
+    for (const w of this.warns.slice()) this.removeWarn(w);
+    this.chargeOverride = null;
+    this.spawnT = 0;
+    this.slowT = 0;
+    this.slowF = 1;
     this.phase = 2;
     this.view.setTexture(CONFIG.display.boss.textureEnraged);
     bus.emit(EV.BOSS_PHASE, { phase: 2 });
     this.pi = 0;
-    this.pendingRoar = true;
-    // 正在间隔里就马上吼；正在出招就等这一招结束
-    if (this.state === 'gap') { this.gapLeft = this.t; this.startRoar(); }
+    this.gapLeft = this.cfg.gapEnraged;
+    this.startRoar();
   }
 
   startRoar() {
     if (this.state === 'gap') this.gapLeft = Math.max(0, this.t);
     this.pendingRoar = false;
     this.state = 'roar';
+    this.hittable = false;
     this.t = this.cfg.enrageRoar;
     this.stop();
     this.view.jitter = 4;
@@ -174,6 +182,7 @@ export class PumpkinKing extends Enemy {
 
   endRoar() {
     this.clearPose();
+    this.hittable = true;
     this.state = 'gap';
     this.t = Math.min(this.gapLeft || this.cfg.gapEnraged, this.cfg.gapEnraged);
   }
@@ -309,21 +318,25 @@ export class PumpkinKing extends Enemy {
     this.faceX = Math.cos(this.angleToPlayer());
     const drawn = !!poseAnim(this.view.baseKey, 'bomb');
     this.view.squash(drawn ? 0.98 : 0.88, drawn ? 1.03 : 1.15, 220);
-    const n = this.enraged ? c.countEnraged : c.count;
+    const n = Math.max(1, Math.floor(this.enraged ? c.countEnraged : c.count));
     const targets = [this.clampToRoom(p.x, p.y)];
-    // 第二个及以后：预判玩家移动方向（玩家位置 + 速度 × lead 秒），离第一个太近就往外推到 spread
+    // 第二个预判移动；后续落点检查全部已选点，避免3个以上南瓜重叠。
     const v = p.body.body.velocity;
+    const minD = cells(c.spread);
+    const baseAngle = Math.hypot(v.x, v.y) > 4 ? Math.atan2(v.y, v.x) : Math.random() * Math.PI * 2;
     for (let i = 1; i < n; i++) {
-      let tx = p.x + v.x * c.lead, ty = p.y + v.y * c.lead;
-      const prev = targets[0];
-      let dx = tx - prev.x, dy = ty - prev.y, dist = Math.hypot(dx, dy);
-      const minD = cells(c.spread);
-      if (dist < minD) {
-        const a = dist > 4 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2 + i * 2.1;
-        tx = prev.x + Math.cos(a) * minD;
-        ty = prev.y + Math.sin(a) * minD;
+      const predicted = this.clampToRoom(p.x + v.x * c.lead, p.y + v.y * c.lead);
+      const separated = (t) => targets.every((prev) => Math.hypot(t.x - prev.x, t.y - prev.y) >= minD - 0.01);
+      let target = separated(predicted) ? predicted : null;
+      // 候选先限到房间内再检查间距，房角也能向内分散封路。
+      for (let ring = 1; !target && ring <= n + 2; ring++) {
+        for (let j = 0; !target && j < 24; j++) {
+          const a = baseAngle + j * Math.PI * 2 / 24;
+          const candidate = this.clampToRoom(predicted.x + Math.cos(a) * minD * ring, predicted.y + Math.sin(a) * minD * ring);
+          if (separated(candidate)) target = candidate;
+        }
       }
-      targets.push(this.clampToRoom(tx, ty));
+      if (target) targets.push(target);
     }
     for (const t of targets) this.bombs.push(new PumpkinBomb(this, t.x, t.y));
     bossSfx.bombThrow();
@@ -481,7 +494,14 @@ export class PumpkinKing extends Enemy {
 
   // ---------------------------------------------------------------- 死亡
 
-  onZeroHp() { this.die({ drops: false }); }
+  onZeroHp() {
+    if (this.phase === 1) {
+      bus.emit(EV.BOSS_HP, { hp: 0, maxHp: this.maxHp });
+      this.hp = this.maxHp * this.cfg.phase2HpRatio;
+      this.enrage();
+      bus.emit(EV.BOSS_HP, { hp: this.hp, maxHp: this.maxHp });
+    } else this.die({ drops: false });
+  }
 
   die() {
     if (!this.alive) return;

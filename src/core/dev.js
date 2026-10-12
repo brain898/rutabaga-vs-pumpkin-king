@@ -22,7 +22,7 @@
 // 测南瓜王不用打三关，用这几个后门：
 //   网址 ?boss=1 或 ?boss=100   直接进 Boss 房、南瓜王满血；?boss=15 进去时只剩 15% 血，直接看二阶段
 //   __dev.boss()               从任何画面跳进 Boss 房（保留当前的武器和血量）
-//   __dev.bossHp(15)           把南瓜王血量设成 15%（低于 20% 会自动进狂暴）
+//   __dev.bossHp(15)           把南瓜王血量设成 15%（仅设血量，不改变阶段；二阶段用 bossPhase2()）
 //   __dev.bossAttack('bomb')   强制它出某一招：charge 冲撞 / bomb 扔南瓜 / stomp 践踏
 //   __dev.restart()            重开当前房间（死了、通关了都能一键再来）
 import { CONFIG, cells, TUNER_STATUS } from '../config/index.js';
@@ -39,7 +39,7 @@ import { playWeaponSfx } from '../weapons/common.js';
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
 /**
- * ?boss=<百分比>：直接进 Boss 房，并按百分比给南瓜王设初始血量（低于 20 直接是二阶段）。
+ * ?boss=<百分比>：直接进 Boss 房，并按百分比给南瓜王设初始血量（15 是直接看二阶段的兼容入口；其他百分比不改变阶段）。
  * ?boss=1 沿用旧含义「进 Boss 房」，按满血算（1% 血没有测试意义）；旧的 ?room=9 也算满血进 Boss 房。
  */
 const bossArg = parseInt(q.get('boss'), 10);
@@ -58,20 +58,20 @@ export const DEV = {
 
 /**
  * 房间建好之后调用（只对 ?boss= 生效）：把南瓜王的起始血量调成指定百分比。
- * 低于狂暴阈值就顺手进二阶段，免得还要先打掉 80% 的血才看得到二阶段。
+ * ?boss=15 或 ?boss=50&phase=2 可直接进二阶段，不需要先打掉第一管血。
  */
 export function applyDevBossHp(ctx) {
   if (!DEV.boss) return;
   const b = (ctx?.enemies || []).find((e) => e.type === 'king' && e.alive);
-  if (b) setBossHp(b, DEV.boss);
+  if (b) setBossHp(b, DEV.boss, bossArg === 15 || q.get('phase') === '2');
 }
 
-/** 设置南瓜王血量（按最大血量的百分比）；低于狂暴阈值自动进二阶段 */
-function setBossHp(b, pct) {
+/** 设置南瓜王血量（按最大血量的百分比）；只有显式指定 phase2 才进入二阶段 */
+function setBossHp(b, pct, phase2 = false) {
   const k = Math.max(1, Math.min(100, +pct || 100)) / 100;
   b.hp = Math.max(1, Math.round(b.maxHp * k));
+  if (phase2) b.enrage();
   bus.emit(EV.BOSS_HP, { hp: b.hp, maxHp: b.maxHp });
-  if (b.phase === 1 && b.hp <= b.maxHp * CONFIG.boss.enrageAt) b.enrage();
   return `南瓜王：${b.hp} / ${b.maxHp} 血（${Math.round(k * 100)}%），阶段 ${b.phase}`;
 }
 
@@ -199,11 +199,18 @@ export function installDev(game) {
       return '进 Boss 房';
     },
 
-    /** 设置南瓜王血量百分比，低于 20% 自动进二阶段：__dev.bossHp(15) */
+    /** 设置南瓜王血量百分比，不改变阶段：__dev.bossHp(15) */
     bossHp(pct = 20) {
       const b = this.bossInRoom();
       if (!b) return '当前房间里没有南瓜王，先 __dev.boss()';
       return setBossHp(b, pct);
+    },
+
+    /** 直接进入二阶段，血量默认50%；会播放无敌吼叫：__dev.bossPhase2(50) */
+    bossPhase2(pct = CONFIG.boss.phase2HpRatio * 100) {
+      const b = this.bossInRoom();
+      if (!b) return '当前房间里没有南瓜王，先 __dev.boss()';
+      return setBossHp(b, pct, true);
     },
 
     /** 强制南瓜王出某一招，方便单独调每一招：__dev.bossAttack('charge' | 'bomb' | 'stomp') */

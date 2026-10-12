@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11T14:06:43.829Z",
+  "generated": "2026-10-12T06:56:14.356Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -70,6 +70,18 @@
       "kind": "item",
       "w": 407,
       "h": 512
+    },
+    "title_logo": {
+      "url": "assets/title_logo.png",
+      "kind": "item",
+      "w": 1024,
+      "h": 424
+    },
+    "fx_ember": {
+      "url": "assets/fx_ember.png",
+      "kind": "item",
+      "w": 169,
+      "h": 192
     },
     "gate_closed": {
       "url": "assets/gate_closed.png",
@@ -536,11 +548,47 @@
       "h": 1024,
       "source": "ground_level3-three-sided-gates-v4.png"
     },
-    "fx_ember": {
-      "url": "assets/fx_ember.png",
-      "kind": "item",
-      "w": 169,
-      "h": 192
+    "title_bg": {
+      "url": "assets/title_bg.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1011-启动界面/title_keyart.png"
+    },
+    "intro_1": {
+      "url": "assets/intro_1.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1012-开场动画/intro_1.png"
+    },
+    "intro_2": {
+      "url": "assets/intro_2.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1012-开场动画/intro_2.png"
+    },
+    "intro_3": {
+      "url": "assets/intro_3.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1012-开场动画/intro_3.png"
+    },
+    "intro_4": {
+      "url": "assets/intro_4.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1012-开场动画/intro_4.png"
+    },
+    "ending_1": {
+      "url": "assets/ending_1.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1012-结束画面/ending_1.png"
     }
   },
   "anims": {
@@ -1003,6 +1051,81 @@
     }
   },
   "audio": {
+    "sfx_bones_collapse": {
+      "url": "assets/sfx_bones_collapse.wav",
+      "kind": "sfx",
+      "dur": 0.799
+    },
+    "sfx_boss_roar": {
+      "url": "assets/sfx_boss_roar.wav",
+      "kind": "sfx",
+      "dur": 1.48
+    },
+    "sfx_cast_staff": {
+      "url": "assets/sfx_cast_staff.wav",
+      "kind": "sfx",
+      "dur": 0.6
+    },
+    "sfx_clear_fanfare": {
+      "url": "assets/sfx_clear_fanfare.wav",
+      "kind": "sfx",
+      "dur": 1.48
+    },
+    "sfx_hit_heavy": {
+      "url": "assets/sfx_hit_heavy.wav",
+      "kind": "sfx",
+      "dur": 0.48
+    },
+    "sfx_hit_sword": {
+      "url": "assets/sfx_hit_sword.wav",
+      "kind": "sfx",
+      "dur": 0.48
+    },
+    "sfx_hurt_player": {
+      "url": "assets/sfx_hurt_player.wav",
+      "kind": "sfx",
+      "dur": 0.468
+    },
+    "sfx_kill_pumpkin": {
+      "url": "assets/sfx_kill_pumpkin.wav",
+      "kind": "sfx",
+      "dur": 1
+    },
+    "sfx_pickup_pumpkin": {
+      "url": "assets/sfx_pickup_pumpkin.wav",
+      "kind": "sfx",
+      "dur": 0.326
+    },
+    "sfx_player_roll": {
+      "url": "assets/sfx_player_roll.wav",
+      "kind": "sfx",
+      "dur": 0.286
+    },
+    "sfx_shot_bow": {
+      "url": "assets/sfx_shot_bow.wav",
+      "kind": "sfx",
+      "dur": 0.374
+    },
+    "sfx_slam_hammer": {
+      "url": "assets/sfx_slam_hammer.wav",
+      "kind": "sfx",
+      "dur": 1
+    },
+    "sfx_swing_heavy": {
+      "url": "assets/sfx_swing_heavy.wav",
+      "kind": "sfx",
+      "dur": 0.418
+    },
+    "sfx_swing_sword": {
+      "url": "assets/sfx_swing_sword.wav",
+      "kind": "sfx",
+      "dur": 0.341
+    },
+    "sfx_witch_cast": {
+      "url": "assets/sfx_witch_cast.wav",
+      "kind": "sfx",
+      "dur": 0.8
+    },
     "step_dirt_0": {
       "url": "assets/step_dirt_0.wav",
       "kind": "step",

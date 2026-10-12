@@ -4,20 +4,21 @@
 export const BOSS = {
   name: 'The Pumpkin King',
   hp: 1500,              // 【建议】
-  enrageAt: 0.2,         // 血量低于 20% 进入狂暴（二阶段）
+  phase2HpRatio: 0.5,    // 第一管血归零后恢复最大血量的50%，吼叫结束后进入二阶段战斗
   nearDist: 3,           // 「靠近」的判定距离（两者中心距离）【建议】
-  gap: 5,                // 普通时每招间隔（上一招结束到下一招开始）
-  gapEnraged: 4,         // 狂暴时每招间隔
+  gap: 3,                // 默认5→3秒；当前导入码保留更快的1.5秒，避免减弱压迫感
+  gapEnraged: 2,         // 默认4→2秒；当前导入码保留更快的1秒
   firstDelay: 2,         // 出生淡入后到第一招的等待【C 新增】
-  walkSpd: 1,            // 招式间隔里慢慢走向玩家的速度（格/秒）【C 新增】
-  walkStopDist: 5,       // 走到离玩家这么近（格，中心距离）就停，不主动走进 nearDist，近身践踏只由玩家贴上来触发【C 新增】
-  pattern: ['charge', 'charge', 'bomb'],         // 玩家离得远时的循环
+  walkSpd: 2,            // 主动追击，默认1→2格/秒，导入码同步为2
+  walkStopDist: 3,       // 追到3格才停（原5格），逼近远程玩家
+  farDist: 6,            // 超过6格优先扔炸弹，克制拉远放风筝
+  pattern: ['charge', 'charge', 'bomb'],         // 中距离循环；超过farDist优先炸弹
   patternEnraged: ['charge', 'bomb', 'charge'],
   stompWhenNear: true,          // 玩家靠近时优先践踏
   stompWhenNearEnraged: true,   // 狂暴后近处是否仍优先践踏（v2 第十节未定，默认「仍然优先」）
   contactDamage: 0,      // 身体接触不扣血【建议】
   affectedByDifficulty: false, // 逐关变难是否也作用在南瓜王上（v2 没写，默认不作用，避免 1500 血再乘 1.3）
-  enrageRoar: 0.8,       // 进狂暴时原地吼叫的时长（秒），期间不出招，只在两招之间触发【C 新增】
+  enrageRoar: 0.8,       // 第一管血归零立即打断出招并吼叫，期间无敌（秒）
   charge: {
     dmg: 15, windup: 2.5, windupEnraged: 1.5,
     spd: 8, spdEnraged: 11,      // 【建议】
@@ -26,10 +27,10 @@ export const BOSS = {
     recover: 0.4,                // 撞到玩家后的收势（秒），之后进入招式间隔【C 新增】
   },
   bomb: {
-    dmg: 15, fall: 2.5, radius: 1.2, count: 1, countEnraged: 2,
+    dmg: 15, fall: 2.5, radius: 1.2, count: 2, countEnraged: 3, // 默认数量1/2→2/3，伤害不变
     flight: 0.8,   // 南瓜在空中飞的时间（秒，包含在 fall 里），落地后变成待爆炸弹【C 新增】
     lead: 0.6,     // 第二个南瓜的预判：落点 = 玩家位置 + 玩家速度 × lead 秒【C 新增】
-    spread: 1.8,   // 第二个南瓜离第一个至少这么远（格），玩家不动时往随机方向偏这么多【C 新增】
+    spread: 1.8,   // 落点两两至少间隔这么多格，限制到房间边界后仍检查
     throwTime: 0.5, // 扔完后 Boss 原地停多久再进入招式间隔（秒）【C 新增】
   },
   stomp: {

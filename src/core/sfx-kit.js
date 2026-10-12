@@ -8,7 +8,8 @@
 //   gap：同一个 key（默认就是组名）两次之间至少隔这么久（秒），多发弹、群体命中不会叠成一团噪音。
 //   pan：左右声像 -1～1，按画面位置给，打在左边的怪声音偏左。
 import { CONFIG } from '../config/index.js';
-import { sfxContext, sfxOut, noiseBuffer } from './audio.js';
+import { sfxContext, sfxOut, noiseBuffer, onAudioReady } from './audio.js';
+import { audioInfo, audioKeys } from './assets.js';
 
 /** M 键静音状态（core/sfx.js 也从这里导出，旧代码 import { audioState } from './sfx.js' 照用） */
 export const audioState = { muted: false };
@@ -16,6 +17,51 @@ export const audioState = { muted: false };
 let C = null, D = null, NB = null;
 const last = {};
 const curves = new WeakMap();
+
+const clips = new Map();
+/** 首次解锁就并行解码；失败也缓存，战斗时不反复请求坏文件。 */
+export function warmSamples(ctx = sfxContext()) {
+  if (!ctx) return Promise.resolve();
+  const tasks = audioKeys('sfx_').map((key) => {
+    if (clips.has(key)) return clips.get(key).task;
+    const c = { buf: null, failed: false, task: null };
+    clips.set(key, c);
+    c.task = fetch(audioInfo(key).url)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((raw) => ctx.decodeAudioData(raw))
+      .then((buf) => { buf.__sfxKey = key; c.buf = buf; })
+      .catch(() => { c.failed = true; });
+    return c.task;
+  });
+  return Promise.all(tasks);
+}
+onAudioReady((ctx) => { warmSamples(ctx); });
+
+/** 采样走当前 play 的组输出，返回 false 时由调用方放原合成音。 */
+export function sample(t, key, { vol = 1, rate = 1, pan = 0 } = {}) {
+  if (!C || CONFIG.audio?.sfx?.useSamples === false) return false;
+  const fullKey = key.startsWith('sfx_') ? key : `sfx_${key}`;
+  const buf = clips.get(fullKey)?.buf;
+  if (!buf) { if (!offline) warmSamples(C); return false; }
+  try {
+    const src = C.createBufferSource(), g = C.createGain();
+    src.buffer = buf;
+    src.playbackRate.value = rate * rnd(0.04);
+    g.gain.value = vol * (CONFIG.audio?.sfx?.samples?.[fullKey.slice(4)] ?? 1);
+    src.connect(g);
+    let out = g;
+    if (pan && C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); out = p; }
+    out.connect(D);
+    src.onended = () => { src.disconnect(); g.disconnect(); if (out !== g) out.disconnect(); };
+    src.start(t);
+    return true;
+  } catch (e) { return false; }
+}
+
+/** 测试和控制台核实加载结果，不以请求成功冒充解码完成。 */
+export function sampleState() {
+  return Object.fromEntries([...clips].map(([key, c]) => [key, c.failed ? 'failed' : c.buf ? 'ready' : 'loading']));
+}
 
 /** 1 ± spread 的随机倍率：同一个音效每次音高差一点，连打不呆板 */
 export const rnd = (spread) => 1 + (Math.random() * 2 - 1) * spread;
