@@ -1,4 +1,5 @@
-// Screen-space touch controls. No DOM or input replacement on desktop.
+// Viewport-space touch controls in the black side rails. Desktop inputs stay unchanged.
+import { CONFIG, cells } from '../config/index.js';
 export const touchMode = {
   enabled: new URLSearchParams(location.search).get('touch') === '1' || matchMedia('(pointer: coarse)').matches,
 };
@@ -58,7 +59,10 @@ export function installTouch(game) {
   let rotate;
   const render = () => {
     if (!touchMode.enabled) return;
-    document.documentElement.classList.add('touch-mode');
+    if (!document.documentElement.classList.contains('touch-mode')) {
+      document.documentElement.classList.add('touch-mode');
+      game.scale.refresh();
+    }
     if (!rotate) {
       rotate = document.createElement('div');
       rotate.id = 'touch-rotate';
@@ -117,10 +121,10 @@ class TouchControls {
     this.pauseKey = pauseKey;
     this.root = document.createElement('div');
     this.root.id = 'touch-controls';
-    // A logical 960 x 640 layer, transformed to the canvas's FIT rectangle.
+    // CSS pixels across the full viewport, including the black rails outside the canvas.
     this.root.innerHTML = `
       <div class="touch-move-zone" data-control="move"></div>
-      <div class="touch-move-mask"><div class="touch-stick touch-move"><span>Move</span><i></i></div></div>
+      <div class="touch-stick touch-move"><span>Move</span><i></i></div>
       <div class="touch-attack-zone" data-control="attack"></div>
       <div class="touch-stick touch-attack"><span>Attack</span><i></i></div>
       <button data-control="roll">Roll</button>
@@ -131,6 +135,9 @@ class TouchControls {
     document.getElementById('game').append(this.root);
     this.moveStick = this.root.querySelector('.touch-move');
     this.attackStick = this.root.querySelector('.touch-attack');
+    this.moveZone = this.root.querySelector('.touch-move-zone');
+    this.attackZone = this.root.querySelector('.touch-attack-zone');
+    this.aimPreview = scene.add.graphics().setDepth(50000);
     this.buttons = Object.fromEntries([...this.root.querySelectorAll('button')].map((b) => [b.dataset.control, b]));
     this.setUse(false);
     this.down = (e) => this.onDown(e);
@@ -147,13 +154,19 @@ class TouchControls {
   }
 
   reset() {
-    this.moveId = this.attackId = null;
+    const captured = [this.moveId, this.attackId, this.throwId];
+    this.moveId = this.attackId = this.throwId = null;
     this.mx = this.my = 0;
     this.attacking = false;
     this.queued = {};
+    this.throwDragged = false;
+    this.throwReleaseAim = null;
     this.aim = this.scene.ctx.player.aim;
-    this.moveStick.style.left = '142px';
-    this.moveStick.style.top = '510px';
+    if (this.layout) this.place(this.moveStick, this.layout.move);
+    this.buttons.throw.classList.remove('aiming');
+    this.buttons.throw.textContent = 'Throw';
+    this.aimPreview.clear();
+    for (const id of captured) if (id != null && this.root.hasPointerCapture(id)) this.root.releasePointerCapture(id);
     for (const stick of [this.moveStick, this.attackStick]) {
       stick.classList.remove('held');
       stick.querySelector('i').style.transform = '';
@@ -162,12 +175,12 @@ class TouchControls {
     p.attackBufT = 0;
     p.attackArmed = false;
     p.secondaryQueued = p.dodgeQueued = false;
-    p.body.body.setVelocity(0, 0);
+    p.body.body?.setVelocity(0, 0);
   }
 
   point(e) {
     const r = this.root.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * 960 / r.width, y: (e.clientY - r.top) * 640 / r.height };
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
   onDown(e) {
@@ -185,13 +198,21 @@ class TouchControls {
     const point = this.point(e);
     if (control === 'move' && this.moveId == null) {
       this.moveId = e.pointerId;
-      this.center = point;
-      this.moveStick.style.left = `${point.x}px`;
-      this.moveStick.style.top = `${point.y}px`;
+      // Keep the floating joystick's full circle inside the left black rail.
+      this.center = { x: Math.max(54, Math.min(this.layout.leftEdge - 54, point.x)),
+        y: Math.max(54, Math.min(window.innerHeight - 54, point.y)) };
+      this.place(this.moveStick, this.center);
       this.moveStick.classList.add('held');
     } else if (control === 'attack' && this.attackId == null) {
       this.attackId = e.pointerId;
       this.attackStick.classList.add('held');
+    } else if (control === 'throw' && this.throwId == null && !this.buttons.throw.disabled) {
+      this.throwId = e.pointerId;
+      this.throwOrigin = point;
+      this.throwAim = this.aim;
+      this.throwDragged = false;
+      this.buttons.throw.classList.add('aiming');
+      this.buttons.throw.textContent = 'Drag';
     } else if (this.buttons[control]) {
       this.queued[control] = true;
       return;
@@ -201,12 +222,20 @@ class TouchControls {
   }
 
   onMove(e) {
+    if (e.pointerId === this.throwId) {
+      e.preventDefault();
+      const point = this.point(e), dx = point.x - this.throwOrigin.x, dy = point.y - this.throwOrigin.y;
+      this.throwDragged = Math.hypot(dx, dy) > 10;
+      if (this.throwDragged) this.throwAim = Math.atan2(dy, dx);
+      this.buttons.throw.textContent = this.throwDragged ? 'Release' : 'Drag';
+      return;
+    }
     const moving = e.pointerId === this.moveId;
     if (!moving && e.pointerId !== this.attackId) return;
     e.preventDefault();
-    const point = this.point(e), center = moving ? this.center : { x: 768, y: 530 };
+    const point = this.point(e), center = moving ? this.center : this.layout.attack;
     const dx = point.x - center.x, dy = point.y - center.y;
-    const length = Math.hypot(dx, dy), radius = 58, dead = 12;
+    const length = Math.hypot(dx, dy), radius = 48, dead = 10;
     const scale = Math.min(1, radius / (length || 1));
     const stick = moving ? this.moveStick : this.attackStick;
     stick.querySelector('i').style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
@@ -221,6 +250,19 @@ class TouchControls {
   }
 
   onUp(e) {
+    if (e.pointerId === this.throwId) {
+      if (e.type === 'pointerup' && this.throwDragged && this.playable &&
+        this.scene.ctx.player.weapon?.id === 'axe' && this.scene.ctx.player.weapon.state === 'hand') {
+        this.aim = this.throwAim;
+        this.throwReleaseAim = this.throwAim;
+        this.queued.throw = true;
+      }
+      this.throwId = null;
+      this.throwDragged = false;
+      this.buttons.throw.classList.remove('aiming');
+      this.buttons.throw.textContent = 'Throw';
+      this.aimPreview.clear();
+    }
     if (e.pointerId === this.moveId) {
       this.moveId = null;
       this.mx = this.my = 0;
@@ -242,26 +284,69 @@ class TouchControls {
   }
 
   read() {
-    return { mx: this.mx, my: this.my, aim: this.aim, attack: this.attacking,
-      dodge: this.consume('roll'), secondary: this.consume('throw'), switchWeapon: this.consume('switch') };
+    const secondary = this.consume('throw');
+    const aim = secondary ? this.throwReleaseAim : this.throwId != null ? this.throwAim : this.aim;
+    if (secondary) this.throwReleaseAim = null;
+    return { mx: this.mx, my: this.my, aim, aiming: this.throwId != null,
+      attack: this.attacking && this.throwId == null && !secondary,
+      dodge: this.consume('roll'), secondary, switchWeapon: this.consume('switch') };
   }
 
   setUse(near) { this.buttons.use.hidden = !near; }
 
+  place(element, point) {
+    element.style.left = `${point.x}px`;
+    element.style.top = `${point.y}px`;
+  }
+
+  layoutControls(r) {
+    const w = window.innerWidth, h = window.innerHeight;
+    const signature = `${w}:${h}:${r.left}:${r.right}`;
+    if (signature === this.layoutSignature) return;
+    if (this.layout) this.reset();
+    this.layoutSignature = signature;
+    const left = r.left / 2, right = (r.right + w) / 2;
+    const stickY = h - 70;
+    this.layout = { leftEdge: r.left, move: { x: left, y: stickY }, attack: { x: right, y: stickY } };
+    this.place(this.moveStick, this.layout.move);
+    this.place(this.attackStick, this.layout.attack);
+    Object.assign(this.moveZone.style, { left: '0px', top: `${h * 0.5}px`, width: `${r.left}px`, height: `${h * 0.5}px` });
+    Object.assign(this.attackZone.style, { left: `${r.right}px`, top: `${h - 130}px`, width: `${w - r.right}px`, height: '130px' });
+    this.place(this.buttons.pause, { x: left, y: 34 });
+    this.place(this.buttons.switch, { x: left, y: 98 });
+    this.place(this.buttons.use, { x: left, y: 162 });
+    this.place(this.buttons.roll, { x: right, y: Math.max(48, h * 0.18) });
+    this.place(this.buttons.throw, { x: right, y: Math.max(116, h * 0.43) });
+  }
+
   sync(portrait) {
     const r = this.scene.game.canvas.getBoundingClientRect();
-    this.root.style.left = `${r.left}px`;
-    this.root.style.top = `${r.top}px`;
-    this.root.style.transform = `scale(${r.width / 960}, ${r.height / 640})`;
+    this.layoutControls(r);
     const paused = this.scene.scene.isActive('Pause');
     this.playable = !portrait && this.scene.scene.isActive('Room') && !this.scene.overlay && !this.scene.leaving && !this.scene.ctx.player.dead;
     this.root.hidden = portrait || (!this.playable && !paused);
     this.root.classList.toggle('paused', paused);
     this.buttons.pause.textContent = paused ? 'Resume' : 'Pause';
     this.buttons.throw.hidden = this.scene.ctx.player.weapon?.id !== 'axe';
+    this.buttons.throw.disabled = this.scene.ctx.player.weapon?.state !== 'hand' || this.scene.ctx.player.weapon?.cd > 0;
+    if (!this.playable && this.throwId != null) this.reset();
+    if (this.buttons.throw.hidden && this.throwId != null) this.reset();
+    this.aimPreview.clear();
+    if (this.playable && this.throwId != null) {
+      const p = this.scene.ctx.player, angle = this.throwAim;
+      const length = Math.min(cells(CONFIG.weapons.axe.trange), 240);
+      const startY = p.y - p.radius * 0.4;
+      const x = p.x + Math.cos(angle) * length, y = startY + Math.sin(angle) * length;
+      this.aimPreview.lineStyle(3, this.throwDragged ? 0xffd36b : 0x9c9382, 0.9);
+      this.aimPreview.lineBetween(p.x, startY, x, y);
+      for (const side of [-1, 1]) this.aimPreview.lineBetween(x, y,
+        x - Math.cos(angle + side * 0.55) * 18, y - Math.sin(angle + side * 0.55) * 18);
+    }
   }
 
   destroy() {
+    this.reset();
+    this.aimPreview.destroy();
     this.root.remove();
   }
 }

@@ -153,13 +153,13 @@ export function buildTitle(scene, { onStart, onStory }) {
   // 底部操作说明条
   scene.add.rectangle(480, 626, 960, 28, 0x0a0610, 0.72);
   text(scene, 480, 626,
-    touchMode.enabled ? 'Left stick: move · Right stick: aim / attack · Roll: dodge · Throw: axe · Switch: weapon · Use: interact · Pause: audio settings' : 'WASD move · Mouse aim · LMB attack (hold: 3-hit combo) · SPACE roll · RMB throw axe · Wheel / 1 2 weapon · E use · M mute',
+    touchMode.enabled ? 'Left: move · Right: attack · Roll: dodge · Hold Throw: aim, release to throw · Switch: weapon · Use: interact · Pause: settings' : 'WASD move · Mouse aim · LMB attack (hold: 3-hit combo) · SPACE roll · RMB throw axe · Wheel / 1 2 weapon · E use · M mute',
     12, COLORS.dim, { bold: false });
 
   // 数值导入的自检提示（左下角，说明条上方）。有错就只显示错，不要和「已导入」叠在同一行
   const tn = [];
   if (TUNER_STATUS.error) tn.push(['Tuner: ' + TUNER_STATUS.error, COLORS.red]);
-  else if (TUNER_STATUS.source) {
+  else if (TUNER_STATUS.source && import.meta.env.DEV) { // 「已导入」只给本地调数值的人看，正式包不显示
     tn.push([`Tuner values loaded from ${TUNER_STATUS.source} (${TUNER_STATUS.applied.length} changes)`, COLORS.dim]);
     if (TUNER_STATUS.skipped?.length) tn.push([`${TUNER_STATUS.skipped.length} field(s) ignored — see console (__dev.tuner())`, COLORS.red]);
   }

@@ -1,19 +1,32 @@
 // 素材加载：按 public/assets/manifest.json 加载（由 tools/build-assets.mjs 生成）。
-// 清单里有什么就加载什么；代码里引用了清单里没有的 key，会自动换成一个占位图，不会崩。
+// 首页与故事优先，其余清单素材后台加载；缺少清单 key 时用占位图。
 import { CONFIG } from '../config/index.js';
 
 let manifest = { images: {}, anims: {}, audio: {} };
 const MISSING = '__missing';
 
-/** 第一步：在 Boot 场景 preload 里调用，先加载清单，清单加载完自动排队加载所有图片 */
-export function loadManifestAndAssets(scene) {
+const STARTUP_KEYS = new Set(['title_bg', 'title_logo', 'intro_1', 'intro_2', 'intro_3', 'intro_4']);
+
+/** Queue only missing textures. The title and story can display while gameplay loads separately. */
+export function queueManifestAssets(scene, startupOnly = false) {
+  const include = (key) => !startupOnly || STARTUP_KEYS.has(key) ||
+    (!manifest.images.title_bg && key === 'ground_level1');
+  for (const [key, value] of Object.entries(manifest.images)) {
+    if (include(key) && !scene.textures.exists(key)) scene.load.image(key, value.url);
+  }
+  for (const [key, value] of Object.entries(manifest.anims)) {
+    if (include(key) && !scene.textures.exists(key)) {
+      scene.load.spritesheet(key, value.url, { frameWidth: value.frameWidth, frameHeight: value.frameHeight });
+    }
+  }
+}
+
+/** First load the manifest, then the title/story assets (or everything for direct debug entry). */
+export function loadManifestAndAssets(scene, startupOnly = false) {
   scene.load.json('manifest', 'assets/manifest.json');
   scene.load.once('filecomplete-json-manifest', (key, type, data) => {
     manifest = data || manifest;
-    for (const [k, v] of Object.entries(manifest.images)) scene.load.image(k, v.url);
-    for (const [k, v] of Object.entries(manifest.anims)) {
-      scene.load.spritesheet(k, v.url, { frameWidth: v.frameWidth, frameHeight: v.frameHeight });
-    }
+    queueManifestAssets(scene, startupOnly);
   });
 }
 
@@ -29,7 +42,7 @@ export function registerAnims(scene) {
   for (const [k, v] of Object.entries(manifest.anims)) {
     // 招式帧由状态机直接选择，不注册成循环动画。
     if (v.kind === 'pose') continue;
-    if (scene.anims.exists(k)) continue;
+    if (scene.anims.exists(k) || !scene.textures.exists(k)) continue;
     // 特效播一次；待机慢放循环；其余（走路）按帧数取帧率循环
     const fx = v.kind === 'fx', idle = v.kind === 'idle';
     const frameRate = fx ? v.fps : idle ? CONFIG.anim.idleFps : walkFps(v.frames);

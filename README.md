@@ -23,7 +23,9 @@ npm run dev
 
 WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格翻滚（短暂无敌），右键投掷（斧头），滚轮或 1、2 切换武器，E 使用（老虎机），M 开关声音，ESC/P 暂停（可调音乐与音效音量）。
 
-手机横屏：左摇杆移动，右摇杆拖出死区瞄准并连续攻击，松开停止攻击并保留瞄准方向；Roll 翻滚，Throw 投斧（仅斧头显示），Switch 切武器，Use 使用附近的老虎机或卡牌祭坛，Pause 暂停及调音量。首次 START 尝试全屏和锁定横屏，浏览器不支持时正常继续。电脑可以用 `?touch=1` 强制显示触屏操控。
+手机横屏：左右摇杆及按钮放在游戏画面两侧的黑边。左摇杆移动，右摇杆拖出死区瞄准并连续攻击，松开停止攻击并保留瞄准方向；Roll 翻滚，Switch 切武器，Use 使用附近的老虎机或卡牌祭坛，Pause 暂停及调音量。拿斧头时按住 Throw，拖动选择方向，画面显示方向箭头，松手投出；只点一下或拖回中心会取消。首次 START 尝试全屏和锁定横屏，浏览器不支持时正常继续。电脑可以用 `?touch=1` 强制显示触屏操控。
+
+新版黑边布局与飞斧多点触摸验收：`node tools/1012-mobile-controls-test.mjs`；可把线上 URL 作为参数传入。结果及截图在 `tools/test/mobile-controls-local/` 或 `tools/test/mobile-controls-live/`。真机手感仍需人工试玩。
 
 真机试玩：运行 `npm run dev -- --host`，手机和电脑连接同一 Wi-Fi，打开终端打印的 Network 地址。触屏自动验收运行 `node tools/test/touch/check.mjs`，截图和逐项结果保存在 `tools/test/touch/`；真机摇杆手感、视线遮挡、iOS Safari 声音和帧率需要人工验收。
 
@@ -77,6 +79,12 @@ WASD 移动，鼠标瞄准，左键攻击（长剑按住是三连击），空格
 npm run build    # 输出到 dist/，压成 zip 就能传 itch.io
 npm run smoke    # 自动玩一遍主流程并截图（第一次要先 npx playwright install chromium）
 ```
+
+构建后会自动压缩 `dist/` 中的图片，并更新素材清单。PNG 使用无损 WebP，尺寸、透明像素和动画帧保持不变，`public/` 原图保留。带内容哈希的图片可在 Pages 上长期缓存。
+
+启动时先加载首页与开场故事，其余素材由独立场景后台加载，剧情播放期间也会继续下载。提前跳过剧情时会显示剩余加载进度，下载失败可点击或按 Enter 重试。战斗音乐在游戏图片准备好后预取，Boss 音乐进入 Boss 房时加载。
+
+加载验证：`node tools/1012-loading-test.mjs` 检查提前跳过和下载失败重试；`node tools/1012-load-check.mjs` 在模拟 8 Mbps、80 ms 网络下测量冷启动，结果保存到 `tools/test/`。
 
 ## 给开发者
 

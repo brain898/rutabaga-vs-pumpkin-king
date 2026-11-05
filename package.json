@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node tools/1012-optimize-build.mjs",
     "preview": "vite preview",
     "assets": "node tools/build-assets.mjs",
     "smoke": "node tools/smoke-test.mjs"

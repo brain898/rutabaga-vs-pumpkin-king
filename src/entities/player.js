@@ -179,7 +179,7 @@ export class Player {
 
     // 朝向：挥砍中或按住攻击时朝攻击方向；不挥砍时移动就立刻朝移动方向；站着不动时，攻击后 AIM_FACE_HOLD 秒内仍朝攻击方向，之后保持
     const swinging = w?.pose?.aim != null;
-    if (swinging || holding) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
+    if (swinging || holding || input.aiming) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
     else if (m > 0) { this.faceDirX = mx; this.faceDirY = my; }
     else if (this.aimFaceT > 0) { this.faceDirX = Math.cos(this.aim); this.faceDirY = Math.sin(this.aim); }
     const dirX = this.faceDirX, dirY = this.faceDirY;

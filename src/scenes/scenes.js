@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
-import { loadManifestAndAssets, registerAnims } from '../core/assets.js';
+import { loadManifestAndAssets, queueManifestAssets, registerAnims } from '../core/assets.js';
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
 import { music } from '../core/music.js';
@@ -12,6 +12,10 @@ import { CONFIG } from '../config/index.js';
 
 /** 开新的一局。调试：?level=2 从第 2 关开始，?boss=1 直接进 Boss 房，?secret=1 从隐藏房间开始 */
 export function startRun(scene) {
+  if (!scene.registry.get('gameAssetsReady')) {
+    scene.scene.start('LoadRun');
+    return;
+  }
   run.reset();
   if (DEV.secret) run.startAtSecret();
   else if (DEV.boss) run.node = makeNode(CONFIG.levels.length, CONFIG.levels.at(-1).length - 1, 'boss');
@@ -27,13 +31,63 @@ export class BootScene extends Phaser.Scene {
     setupCamera(this);
     const t = this.add.text(480, 320, 'Loading…', { fontFamily: 'sans-serif', fontSize: '20px', color: '#f3e9dc', resolution: RENDER_SCALE }).setOrigin(0.5);
     this.load.on('progress', (v) => t.setText(`Loading… ${Math.round(v * 100)}%`));
-    loadManifestAndAssets(this);
+    loadManifestAndAssets(this, !(DEV.level || DEV.boss || DEV.secret));
   }
   create() {
     registerAnims(this);
-    music.preload();   // 先把 mp3 抓下来，第一次点击解锁音频后就解码
-    if (DEV.level || DEV.boss || DEV.secret) startRun(this);
-    else this.scene.start('Title');
+    if (DEV.level || DEV.boss || DEV.secret) {
+      music.preload([DEV.boss ? 'boss' : 'battle']);
+      this.registry.set('gameAssetsReady', true);
+      startRun(this);
+    } else {
+      this.registry.set('gameAssetsReady', false);
+      this.scene.launch('AssetWarmup');
+      this.scene.start('Title');
+    }
+  }
+}
+
+/** Independent scene: loading continues when Title switches to Intro. */
+export class AssetWarmupScene extends Phaser.Scene {
+  constructor() { super('AssetWarmup'); }
+  preload() {
+    this.registry.set({ gameAssetsReady: false, gameAssetsComplete: false, gameAssetsProgress: 0, gameAssetsFailed: 0 });
+    this.load.on('progress', (value) => this.registry.set('gameAssetsProgress', value));
+    this.load.on('loaderror', () => this.registry.inc('gameAssetsFailed'));
+    queueManifestAssets(this);
+  }
+  create() {
+    registerAnims(this);
+    this.registry.set('gameAssetsComplete', true);
+    this.registry.set('gameAssetsReady', this.registry.get('gameAssetsFailed') === 0);
+    // Audio must not compete with the texture downloads needed to start playing.
+    if (this.registry.get('gameAssetsReady')) music.preload(['battle']);
+    this.scene.stop();
+  }
+}
+
+/** Skipping the story early waits here instead of starting with missing textures. */
+export class LoadRunScene extends Phaser.Scene {
+  constructor() { super('LoadRun'); }
+  create() {
+    setupCamera(this);
+    this.status = this.add.text(480, 320, '', { fontFamily: 'sans-serif', fontSize: '20px',
+      color: '#f3e9dc', align: 'center', resolution: RENDER_SCALE }).setOrigin(0.5);
+    const retry = () => {
+      if (!this.registry.get('gameAssetsComplete') || !this.registry.get('gameAssetsFailed')) return;
+      this.registry.set('gameAssetsComplete', false);
+      this.scene.launch('AssetWarmup');
+    };
+    this.input.on('pointerdown', retry);
+    this.input.keyboard.on('keydown-ENTER', retry);
+  }
+  update() {
+    if (this.registry.get('gameAssetsReady')) { startRun(this); return; }
+    if (this.registry.get('gameAssetsComplete') && this.registry.get('gameAssetsFailed')) {
+      this.status.setText('Some files could not load.\nTap or press Enter to retry.');
+    } else {
+      this.status.setText(`Loading game… ${Math.round((this.registry.get('gameAssetsProgress') || 0) * 100)}%`);
+    }
   }
 }
 

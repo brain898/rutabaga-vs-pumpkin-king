@@ -79,7 +79,7 @@ export function installDev(game) {
   const roomScene = () => game.scene.getScene('Room');
   window.__dev = {
     game, run, CONFIG, DEV, music,
-    scene: () => game.scene.getScenes(true)[0]?.scene.key,
+    scene: () => game.scene.getScenes(true).find((scene) => scene.scene.key !== 'AssetWarmup')?.scene.key,
     ctx: () => roomScene()?.ctx,
     anims: animKeys,
     killAll() {

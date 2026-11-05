@@ -46,8 +46,8 @@ function track(id) {
 // ---------- 加载与解码 ----------
 
 /** 把 mp3 文件抓下来（不需要音频权限，标题画面就可以开始）。重复调用是安全的。 */
-export function preload() {
-  return Promise.all(Object.keys(cfg().tracks || {}).map((id) => fetchTrack(track(id))));
+export function preload(ids = Object.keys(cfg().tracks || {})) {
+  return Promise.all(ids.map((id) => fetchTrack(track(id))));
 }
 
 function fetchTrack(t) {

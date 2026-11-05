@@ -120,7 +120,8 @@ export function buildIntro(scene, { onDone }) {
     typing?.remove();
     holdTimer?.remove();
     stopVoice();
-    music.play('battle');   // 跳过时也把音乐带进房间
+    // An early skip waits for textures; Room starts music when it can actually run.
+    if (scene.registry.get('gameAssetsReady')) music.play('battle');
     cam.fadeOut(380, 0, 0, 0);
     cam.once('camerafadeoutcomplete', onDone);
   };
