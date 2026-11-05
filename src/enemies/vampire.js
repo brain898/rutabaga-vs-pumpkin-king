@@ -27,7 +27,7 @@ export class Vampire extends Enemy {
       this.drawRing();
       if (this.t <= 0) {
         this.clearRing();
-        if (dist <= reach + cells(c.biteTol) && this.hurtPlayer(c.dmg) && !this.champion) this.fangs(); // 首领 Wax Miller 是抡磨盘，不画咬痕
+        if (dist <= reach + cells(c.biteTol) && this.hurtPlayer(c.dmg)) this.fangs();
         this.state = 'walk';
         this.cd = c.cd;
       }

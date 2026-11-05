@@ -6,6 +6,7 @@ import witch from './witch.js';
 import skeleton from './skeleton.js';
 import waxDrip from './wax-drip.js';
 import candleMoth from './candle-moth.js';
+import waxMiller from './wax-miller.js';
 
 registerEnemy(zombie);
 registerEnemy(vampire);
@@ -13,3 +14,4 @@ registerEnemy(witch);
 registerEnemy(skeleton);
 registerEnemy(waxDrip);
 registerEnemy(candleMoth);
+registerEnemy(waxMiller);
