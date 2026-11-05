@@ -113,6 +113,7 @@ npm run smoke    # 自动玩一遍主流程并截图（第一次要先 npx playw
 - `tools/1105-chroma-key.mjs`：去绿底。只从画布边缘做连通填充，不会抠掉角色身上的蓝绿叶子；`--align-feet` 把四宫格四帧的脚底挪到同一基线
 - `tools/1105-check-sprites.mjs`：原图验收（四角透明、每格一个主体、不跨格、脚底基线）
 - 伙伴：`neep`、`mangel`、`wick`，立绘 + `_idle` 待机。CAST 的 `scale` 是站在营地和笼子里相对主角的身高
+- 守门首领：`warden`（第 1 章，僵尸冲撞 AI）、`hexmother`（第 2 章，女巫远程 AI），立绘 + `_walk`、`_walk_side`、`_attack`。levels.js 里 champion 的 `texture` 指定首领用哪张图，有它就不再按词缀染色。攻击四宫格的帧序跟随沿用的 AI：warden 是后仰蓄力、冲出、全速冲撞、撞墙坐地；hexmother 是举灯、蓄力、甩出、收势
 
 ## 给开发者
 

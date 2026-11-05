@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-05T05:00:28.452Z",
+  "generated": "2026-11-05T06:51:58.507Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -86,6 +86,22 @@
       "kind": "actor",
       "w": 256,
       "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "warden": {
+      "url": "assets/warden.png",
+      "kind": "actor",
+      "w": 384,
+      "h": 384,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "hexmother": {
+      "url": "assets/hexmother.png",
+      "kind": "actor",
+      "w": 384,
+      "h": 384,
       "originX": 0.5,
       "originY": 0.97
     },
@@ -993,6 +1009,42 @@
       "idleFrame": 8,
       "liftFrame": 12
     },
+    "hexmother_attack": {
+      "url": "assets/hexmother_attack.png",
+      "base": "hexmother",
+      "kind": "attack",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "hexmother_walk": {
+      "url": "assets/hexmother_walk.png",
+      "base": "hexmother",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "hexmother_walk_side": {
+      "url": "assets/hexmother_walk_side.png",
+      "base": "hexmother",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
     "mangel_idle": {
       "url": "assets/mangel_idle.png",
       "base": "mangel",
@@ -1010,6 +1062,42 @@
       "kind": "idle",
       "frameWidth": 256,
       "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "warden_attack": {
+      "url": "assets/warden_attack.png",
+      "base": "warden",
+      "kind": "attack",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "warden_walk": {
+      "url": "assets/warden_walk.png",
+      "base": "warden",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "warden_walk_side": {
+      "url": "assets/warden_walk_side.png",
+      "base": "warden",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
       "frames": 4,
       "fps": 6,
       "idleFrame": 1,

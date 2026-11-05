@@ -48,6 +48,9 @@ const ACTORS = [
   { key: 'neep', file: '../1105-改造美术/定稿/neep.png', size: 256 },
   { key: 'mangel', file: '../1105-改造美术/定稿/mangel.png', size: 256 },
   { key: 'wick', file: '../1105-改造美术/定稿/wick.png', size: 256 },
+  // 第二期批次 2：两位守门首领，有走路、侧面走路和攻击四宫格；首领在游戏里放大 1.8～1.9 倍，所以画布用 384
+  { key: 'warden', file: '../1105-改造美术/定稿/warden.png', size: 384 },
+  { key: 'hexmother', file: '../1105-改造美术/定稿/hexmother.png', size: 384 },
 ];
 
 // 单个物件：裁掉透明边后，最长边缩到 max。
@@ -133,8 +136,10 @@ const FX = {
 };
 
 // 小怪出招帧按哪一帧定大小（默认最后一帧收势，接近站姿）。僵尸第 4 帧是撞晕坐地，用第 1 帧。
-// 只在量不出南瓜头大小时用（见 headSize），正常情况下小怪按南瓜头对齐
-const ATTACK_REF_FRAME = { enemy_zombie: 0 };
+// 小怪只在量不出南瓜头大小时用（见 headSize），正常情况下按南瓜头对齐；守门首领 warden 沿用僵尸 AI，第 4 帧同样是撞晕坐地
+const ATTACK_REF_FRAME = { enemy_zombie: 0, warden: 0 };
+// 不找手心标记的角色（攻击图里本来就有洋红、紫色的火光）
+const NO_HAND_MARKER = new Set(['warden', 'hexmother']);
 
 // 南瓜头大小：最大一块橙色连通区域面积的平方根（帧内像素）。小怪都顶着橙色南瓜头，出招时举手、弯腰、
 // 甩扫帚会让包围盒变高变宽，但头的大小不变，所以出招帧按「头和走路时一样大」来缩放。量不出来返回 0
@@ -775,7 +780,8 @@ async function processAnims() {
     }
     if (kind === 'attack') {
       // 攻击帧：蓄力、挥出、挥过头、收势；第 4 帧接近站姿，用它定大小
-      const hands = main.map((fr) => findMarker(fr));
+      // 首领的紫火、洋红光会被误认成手心标记并被涂掉，它们不拿武器，不找标记
+      const hands = NO_HAND_MARKER.has(actor.key) ? main.map(() => null) : main.map((fr) => findMarker(fr));
       byActor.get(actor).push({ kind, animKey, frames: main, hands, src: rel(f) });
       continue;
     }

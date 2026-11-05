@@ -68,8 +68,11 @@ export function makeChampion(e, def) {
   e.hp = e.maxHp;
   e.knockbackable = false;
   e.showHpBar = false;
+  // 有自己的图（第二期美术）就换图，走路、侧面、攻击动画按新 key 找，AI 照旧；换了图就不再用词缀颜色染色
+  if (def.texture) e.view.setTexture(def.texture);
   resizeEnemy(e, def.size);
   makeElite(e, def.affixes || [], false);
+  if (def.texture) { e.tintWhenNormal = null; e.view.setBaseTint(null); }
   e.extraPumpkins = 8;
   bus.emit(EV.BOSS_INFO, { name: cast?.name?.toUpperCase() || 'GUARDIAN' });
   bus.emit(EV.BOSS_HP, { hp: e.hp, maxHp: e.maxHp });

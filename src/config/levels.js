@@ -11,10 +11,10 @@ export const LEVELS = [
     length: 8, // 第 1 间 + 5 排分岔 + 篝火 + 守门首领
     hpMul: 0.7, atkMul: 1,
     first: { type: 'combat', spawns: { vamp: 2 }, layout: 'tutorial' },
-    // 守门首领：champion 是一只放大的精英怪，有自己的名字和 Boss 血条；spawns 是一起出来的小怪
+    // 守门首领：champion 是一只放大的精英怪，有自己的名字和 Boss 血条；texture 换成首领自己的图（不染色）；spawns 是一起出来的小怪
     last: {
       type: 'guard', spawns: { vamp: 2 },
-      champion: { type: 'zomb', cast: 'warden', hp: 1000, size: 1.8, affixes: ['armored'] },
+      champion: { type: 'zomb', cast: 'warden', texture: 'warden', hp: 1000, size: 1.8, affixes: ['armored'] },
     },
     combat: [{ vamp: 2, zomb: 1 }, { vamp: 1, zomb: 1, skel: 1 }, { zomb: 1, vamp: 1, witch: 1 }, { vamp: 3 }],
     elite: [{ vamp: 3, zomb: 1, witch: 1 }, { zomb: 2, vamp: 1, skel: 1 }],
@@ -35,7 +35,7 @@ export const LEVELS = [
     first: { type: 'combat', spawns: { vamp: 3, zomb: 1 } },
     last: {
       type: 'guard', spawns: { skel: 2 },
-      champion: { type: 'witch', cast: 'hexmother', hp: 1100, size: 1.9, affixes: ['blazing', 'cursed'] },
+      champion: { type: 'witch', cast: 'hexmother', texture: 'hexmother', hp: 1100, size: 1.9, affixes: ['blazing', 'cursed'] },
     },
     combat: [{ vamp: 3, zomb: 1 }, { vamp: 2, skel: 1, witch: 1 }, { zomb: 2, skel: 1, vamp: 1 }, { witch: 2, vamp: 2 }],
     elite: [{ vamp: 3, zomb: 1, skel: 1, witch: 1 }, { zomb: 2, witch: 2, vamp: 1 }],

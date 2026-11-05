@@ -8,8 +8,8 @@ export const CAST = {
   neep: { name: 'Old Neep', portrait: 'neep', tint: null },
   mangel: { name: 'Mangel', portrait: 'mangel', tint: null },
   wick: { name: 'Little Wick', portrait: 'wick', tint: null, scale: 0.72 },
-  warden: { name: 'The Harvest Warden', portrait: 'enemy_zombie', tint: 0xb8c8e8 },
-  hexmother: { name: 'The Hexmother', portrait: 'enemy_witch', tint: 0xd8b0ff },
+  warden: { name: 'The Harvest Warden', portrait: 'warden', tint: null },
+  hexmother: { name: 'The Hexmother', portrait: 'hexmother', tint: null },
   king: { name: 'The Pumpkin King', portrait: 'boss_phase1', tint: null },
 };
 
