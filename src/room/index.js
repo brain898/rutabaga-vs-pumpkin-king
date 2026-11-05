@@ -333,7 +333,9 @@ function doorBadge(scene, wall, g, node, bounds) {
     fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '12px', fontStyle: 'bold', color: d.color,
     stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center', wordWrap: { width: 120 },
   }).setOrigin(0.5, 0);
-  const key = tex(scene, d.icon, 'pickup_pumpkin');
+  // 救援门的图标用这一关伙伴的立绘
+  const friend = k === 'rescue' ? CONFIG.story.CAST[CONFIG.story.RESCUES[node.level - 1]?.friend] : null;
+  const key = tex(scene, friend?.portrait || d.icon, d.icon, 'pickup_pumpkin');
   const ic = scene.add.image(0, 0, key);
   const info = imageInfo(key) || { w: ic.width, h: ic.height };
   ic.setScale(30 / Math.max(info.w, info.h));

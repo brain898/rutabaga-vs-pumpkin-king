@@ -29,7 +29,8 @@ const ANIM_DIR = animDirArg >= 0 ? path.resolve(process.cwd(), args[animDirArg +
 // 主角16帧-测试 是第一张试验图（主角侧面）；之后主角和小怪的 16 帧图都放 16帧/，优先级最高
 // 侧面8帧-v5（10/11）：小怪侧面 16 帧图腿几乎不动，重出 4×2 八帧侧面走路，同名覆盖 16帧/
 // 主角攻击-v4（10/11）：主角挥砍的拖影帧版（第 2 帧换成拖影姿势），同名覆盖 主角8帧-v2 的攻击图
-const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧', '侧面8帧-v5', '南瓜王'];
+// 第二期美术（11/05）：伙伴、守门首领的去底定稿放在 1105-改造美术/定稿/，立绘和四宫格在同一个文件夹
+const ANIM_OVERRIDE_DIRS = ['主角8帧-v2', '主角攻击-v4', '主角4帧-v3', '主角16帧-测试', '16帧', '侧面8帧-v5', '南瓜王', '../1105-改造美术/定稿'];
 
 // ---------- 素材清单 ----------
 // 尺寸按 2 倍渲染（1 格 = 屏幕上 128 物理像素）准备，显示时只缩小不放大。
@@ -43,6 +44,10 @@ const ACTORS = [
   { key: 'skeleton_pile', file: 'skeleton_pile.png', size: 256 },
   { key: 'boss_phase1', file: 'boss_phase1.png', size: 640 },
   { key: 'boss_phase2', file: 'boss_phase2.png', size: 640 },
+  // 第二期美术（11/05）：三位伙伴，立绘用在对话头像、营地和救援笼子，营地里播 _idle
+  { key: 'neep', file: '../1105-改造美术/定稿/neep.png', size: 256 },
+  { key: 'mangel', file: '../1105-改造美术/定稿/mangel.png', size: 256 },
+  { key: 'wick', file: '../1105-改造美术/定稿/wick.png', size: 256 },
 ];
 
 // 单个物件：裁掉透明边后，最长边缩到 max。

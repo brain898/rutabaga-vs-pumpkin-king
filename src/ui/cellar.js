@@ -3,7 +3,7 @@
 import { CONFIG } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { save } from '../core/save.js';
-import { tex, imageInfo } from '../core/assets.js';
+import { tex, imageInfo, idleAnim } from '../core/assets.js';
 import { sfx } from '../core/sfx.js';
 import { softGlow } from '../room/scenery.js';
 import { text, button, COLORS } from './style.js';
@@ -39,12 +39,17 @@ export function buildCellar(scene, { onStart, onTitle }) {
   R.forEach((r, i) => {
     const x = 480 + (i - 1) * 210, y = 182, cast = CONFIG.story.CAST[r.friend], got = save.hasRescued(i + 1);
     const key = tex(scene, cast.portrait, 'hero');
-    const img = scene.add.image(x, y, key);
+    // 立绘的脚底在画布 97% 处：按脚底定位，矮个子（scale < 1）站在同一条地面上
     const ii = imageInfo(key) || { w: 100, h: 100 };
-    img.setScale(78 / Math.max(ii.w, ii.h));
+    const k = (78 / Math.max(ii.w, ii.h)) * (cast.scale || 1);
+    const feet = y + 39;
+    const img = scene.add.sprite(x, feet, key).setOrigin(0.5, 0.97).setScale(k);
     if (got) {
       if (cast.tint != null) img.setTint(cast.tint);
-      scene.tweens.add({ targets: img, y: y - 4, duration: 700 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      // 有待机动画就播（原地呼吸），没有退回上下浮动
+      const idle = idleAnim(cast.portrait);
+      if (idle && scene.anims.exists(idle)) img.play({ key: idle, startFrame: i % 4 });
+      else scene.tweens.add({ targets: img, y: feet - 4, duration: 700 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       softGlow(scene, x, y, 140, 0xffd36b, 0.18);
     } else img.setTintFill(0x1a1214).setAlpha(0.8);
     text(scene, x, y + 50, got ? cast.name : '???', 15, got ? COLORS.gold : COLORS.dim);

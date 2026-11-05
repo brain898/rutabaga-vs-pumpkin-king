@@ -1,12 +1,13 @@
 // 故事文本（大改造第一期）。游戏内文字全部英文。
 // 主角 Swede：最后一盏芜菁甘蓝灯笼。每章救出一位被南瓜王关起来的老灯笼，救齐了才看得到真结局。
-// portrait 用现有素材的 key；tint 给同一张主角图换颜色，当作不同的芜菁灯笼。
+// portrait 是素材 key（第二期起伙伴有自己的立绘，tint 为 null）；tint 给借来的图换颜色顶替。
+// scale：站在营地和笼子里时相对主角的身高（立绘都按画布撑满，矮个子要在这里缩回去）。
 
 export const CAST = {
   swede: { name: 'Swede', portrait: 'hero', tint: null },
-  neep: { name: 'Old Neep', portrait: 'hero', tint: 0xb8b0d8 },
-  mangel: { name: 'Mangel', portrait: 'hero', tint: 0xff8a7a },
-  wick: { name: 'Little Wick', portrait: 'hero', tint: 0xfff060 },
+  neep: { name: 'Old Neep', portrait: 'neep', tint: null },
+  mangel: { name: 'Mangel', portrait: 'mangel', tint: null },
+  wick: { name: 'Little Wick', portrait: 'wick', tint: null, scale: 0.72 },
   warden: { name: 'The Harvest Warden', portrait: 'enemy_zombie', tint: 0xb8c8e8 },
   hexmother: { name: 'The Hexmother', portrait: 'enemy_witch', tint: 0xd8b0ff },
   king: { name: 'The Pumpkin King', portrait: 'boss_phase1', tint: null },

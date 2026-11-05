@@ -41,7 +41,13 @@ export function buildMap(scene, { onDone }) {
     const ii = imageInfo(key) || { w: ic.width, h: ic.height };
     ic.setScale((R * 1.35) / Math.max(ii.w, ii.h));
     if (n.type === 'elite' || n.type === 'guard') ic.setTint(0xff8a8a);
-    if (n.type === 'rescue') { const c = CONFIG.story.CAST[CONFIG.story.RESCUES[map.level - 1]?.friend]; if (c?.tint) ic.setTint(c.tint); }
+    // 救援房：图标换成这一关伙伴的立绘
+    if (n.type === 'rescue') {
+      const c = CONFIG.story.CAST[CONFIG.story.RESCUES[map.level - 1]?.friend];
+      const fk = c && tex(scene, c.portrait, key);
+      if (fk && fk !== key) { const fi = imageInfo(fk) || ii; ic.setTexture(fk).setScale((R * 1.6) / Math.max(fi.w, fi.h)); }
+      if (c?.tint) ic.setTint(c.tint);
+    }
     if (!was && !isNext && !isCur) { ic.setAlpha(0.75); bg.setAlpha(0.85); }
     if (isCur) scene.tweens.add({ targets: bg, scale: 1.12, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     if (isNext) scene.tweens.add({ targets: ic, y: y - 3, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.InOut' });

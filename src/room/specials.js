@@ -176,16 +176,16 @@ export function setupShop(scene, interact) {
 }
 
 /**
- * 救援房：房间中间一个笼子，里面关着这一关的伙伴（主角图换色）。打完所有波次后 RoomScene 调 openCage、friendLeaves。
+ * 救援房：房间中间一个笼子，里面关着这一关的伙伴（CAST 的立绘）。打完所有波次后 RoomScene 调 openCage、friendLeaves。
  * 笼子是实心的，主角和怪都进不去。
  */
 export function setupRescue(scene) {
   const r = CONFIG.story.RESCUES[scene.ctx.info.level - 1];
   const cast = r ? CONFIG.story.CAST[r.friend] : null;
   const x = cells(7.5), y = cells(4.4);
-  const key = tex(scene, 'hero');
+  const key = tex(scene, cast?.portrait, 'hero');
   const friend = scene.add.image(x, y - 2, key).setOrigin(0.5, 0.97).setDepth(y - 1);
-  friend.setScale(cells(1.25) / (imageInfo(key)?.h || friend.height));
+  friend.setScale((cells(1.25) * (cast?.scale || 1)) / (imageInfo(key)?.h || friend.height));
   if (cast?.tint) friend.setTint(cast.tint);
   const glow = softGlow(scene, x, y - cells(0.6), cells(2.4), 0xfff0b0, 0.35).setDepth(y - 2);
   scene.tweens.add({ targets: friend, y: friend.y - 4, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
