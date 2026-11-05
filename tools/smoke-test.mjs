@@ -58,6 +58,18 @@ async function toPage(x, y) {
   }, [x, y]);
 }
 async function clickGame(x, y) { const p = await toPage(x, y); await page.mouse.click(p.x, p.y); }
+// 大改造第一期：每关第一间先放章节字卡、首领房先放登场对白，都是叠在房间上面的场景。按空格关掉，回到房间
+async function dismissStory() {
+  await sleep(300);
+  for (let i = 0; i < 30; i++) {
+    const k = await sceneKey();
+    if (k !== 'Chapter' && k !== 'Dialogue') break;
+    await sleep(k === 'Chapter' ? 800 : 200);
+    await page.keyboard.press('Space');
+    await sleep(250);
+  }
+  await waitScene('Room');
+}
 const held = new Set();
 async function setKeys(want) {
   for (const k of ['w', 'a', 's', 'd']) {
@@ -147,6 +159,7 @@ try {
   check(await evalDev(() => window.__dev.game.scene.getScene('Intro').children.list.some((o) => o.type === 'Text' && o.text.length > 10)), '开场故事有旁白字幕');
   await page.keyboard.press('Escape');
   await waitScene('Room');
+  await dismissStory();
   await sleep(350);
   const autoAtk = await evalDev(() => {
     const w = window.__dev.ctx()?.player?.weapon;
@@ -291,8 +304,8 @@ try {
   await waitScene('Room');
   check(true, '老虎机房：按 E 打开，Leave 回到房间');
 
-  // 午夜：拨到还差 1 秒，进一间战斗房，时钟到点后怪狂暴
-  await evalDev(() => window.__dev.goto('combat'));
+  // 午夜（午夜模式才有时钟）：拨到还差 1 秒，进一间战斗房，时钟到点后怪狂暴
+  await evalDev(() => { window.__dev.run.mode = 'midnight'; window.__dev.goto('combat'); });
   await sleep(700);
   await evalDev(() => window.__dev.midnight());
   // 时钟按游戏时间走（每帧最多 0.05 秒），软件渲染帧率低时现实时间要更久，所以轮询而不是死等 1.6 秒
@@ -328,13 +341,15 @@ try {
   await sleep(300);
   await shot('09-gameover');
   check(true, '主角死亡 → GAME OVER');
-  await clickGame(480, 484);
-  await waitScene('Title');
-  check(true, '返回标题');
+  await clickGame(480, 504);
+  await waitScene('Cellar');
+  check(true, '返回地窖营地');
+  await evalDev(() => { window.__dev.run.mode = 'normal'; });
 
   // 6. Boss 房 → 通关画面
   await page.goto(base + '?boss=1&god=1');
-  await waitScene('Room');
+  for (let i = 0; i < 100 && !['Room', 'Dialogue'].includes(await sceneKey()); i++) await sleep(150);
+  await dismissStory();
   await sleep(1200);
   await shot('10-boss-room');
   await evalDev(() => window.__dev.killAll());

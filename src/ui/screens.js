@@ -153,7 +153,7 @@ export function buildTitle(scene, { onStart, onStory }) {
   // 底部操作说明条
   scene.add.rectangle(480, 626, 960, 28, 0x0a0610, 0.72);
   text(scene, 480, 626,
-    touchMode.enabled ? 'Left: move · Right: attack · Roll: dodge · Hold Throw: aim, release to throw · Switch: weapon · Use: interact · Pause: settings' : 'WASD move · Mouse aim · LMB attack (hold: 3-hit combo) · SPACE roll · RMB throw axe · Wheel / 1 2 weapon · E use · M mute',
+    touchMode.enabled ? 'Left: move · Right: attack · Roll: dodge · Skill: weapon special · Lantern: burst · Switch: weapon · Use: interact' : 'WASD move · Mouse aim · LMB attack · RMB weapon special · SPACE roll · Q lantern · Wheel / 1 2 weapon · E use · Tab map',
     12, COLORS.dim, { bold: false });
 
   // 数值导入的自检提示（左下角，说明条上方）。有错就只显示错，不要和「已导入」叠在同一行
@@ -178,12 +178,16 @@ export function buildGameOver(scene, { onBack, onRetry, stats }) {
   const sub = text(scene, 480, 272, "You've been carved.", 26, COLORS.text).setAlpha(0);
   scene.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 550 });
   if (stats) {
-    const lines = [`Field ${stats.level} · Room ${stats.room} / ${stats.total ?? 12}`, `Monsters defeated: ${stats.kills}`];
-    const st = text(scene, 480, 342, lines.join('\n'), 18, COLORS.dim).setAlpha(0).setLineSpacing(8);
+    const lines = [`Chapter ${stats.level} · Room ${stats.room}`, `Monsters defeated: ${stats.kills}`];
+    const st = text(scene, 480, 330, lines.join('\n'), 18, COLORS.dim).setAlpha(0).setLineSpacing(8);
     scene.tweens.add({ targets: st, alpha: 1, duration: 400, delay: 800 });
+    if (stats.embers != null) {
+      const em = text(scene, 480, 384, `+${stats.embers} embers brought home`, 20, COLORS.orange).setAlpha(0);
+      scene.tweens.add({ targets: em, alpha: 1, duration: 400, delay: 1000 });
+    }
   }
-  const retry = button(scene, 480, 420, 'Try Again (R)', () => onRetry?.(), 260).setAlpha(0);
-  const btn = button(scene, 480, 484, 'Return to Title', onBack, 260).setAlpha(0);
+  const retry = button(scene, 480, 440, 'Try Again (R)', () => onRetry?.(), 260).setAlpha(0);
+  const btn = button(scene, 480, 504, 'Back to the Cellar', onBack, 260).setAlpha(0);
   scene.tweens.add({ targets: [retry, btn], alpha: 1, duration: 300, delay: 1000 });
   scene.input.keyboard.once('keydown-ENTER', onBack);
   if (onRetry) scene.input.keyboard.once('keydown-R', onRetry);
@@ -212,7 +216,7 @@ const fmtTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60))
  * → 两行结局字幕 → 本局数据逐项跳出 → Play Again / Return to Title。
  * stats：{ time 秒, kills, cards, damage }；onRetry 不传就只有返回按钮。
  */
-export function buildVictory(scene, { onBack, onRetry, stats }) {
+export function buildVictory(scene, { onBack, onRetry, stats, ending }) {
   const glow = glowTexture(scene);
   const hasArt = scene.textures.exists('ending_1');
   let leaving = false;
@@ -268,21 +272,27 @@ export function buildVictory(scene, { onBack, onRetry, stats }) {
     // 烟花只放在天上那一条
     scene.time.addEvent({ delay: 900, startAt: 600, loop: true, callback: () => firework(Phaser.Math.Between(90, 870), Phaser.Math.Between(50, 200)) });
   });
-  const l1 = text(scene, 480, 512, 'The Rutabaga defeated the Pumpkin King and took back Halloween.', 22, COLORS.text, { wrap: 880 }).setAlpha(0);
-  const l2 = text(scene, 480, 552, 'This Halloween, the first lantern shines again.', 18, COLORS.gold).setAlpha(0);
-  scene.tweens.add({ targets: l1, alpha: 1, duration: 900, delay: 2900 });
-  scene.tweens.add({ targets: l2, alpha: 1, duration: 900, delay: 3900 });
+  // 结局字幕：一行一行换（普通结局 / 真结局，见 config/story.js 的 ENDINGS）
+  const end = ending || { title: 'HALLOWEEN RECLAIMED', lines: ['The Rutabaga defeated the Pumpkin King and took back Halloween.'] };
+  const capY = 530, perLine = 3200, first = 2900;
+  const cap = text(scene, 480, capY, '', 21, COLORS.text, { wrap: 860 }).setAlpha(0);
+  end.lines.forEach((line, i) => {
+    scene.time.delayedCall(first + i * perLine, () => {
+      cap.setText(line).setColor(i === end.lines.length - 1 ? COLORS.gold : COLORS.text).setAlpha(0).setY(capY + 8);
+      scene.tweens.add({ targets: cap, alpha: 1, y: capY, duration: 700 });
+      scene.tweens.add({ targets: cap, alpha: 0, delay: perLine - 600, duration: 500 });
+    });
+  });
 
   // ---- 第三拍：本局数据 + 按钮
-  scene.time.delayedCall(7600, () => {
-    scene.tweens.add({ targets: [l1, l2], alpha: 0, y: '-=16', duration: 500 });
-    const head = text(scene, 480, 476, 'HALLOWEEN RECLAIMED', 18, COLORS.orange).setAlpha(0);
+  scene.time.delayedCall(first + end.lines.length * perLine + 200, () => {
+    const head = text(scene, 480, 476, end.title, 18, COLORS.orange).setAlpha(0);
     scene.tweens.add({ targets: head, alpha: 1, duration: 400, delay: 350 });
     const items = stats ? [
       ['TIME', stats.time ?? 0, fmtTime],
       ['MONSTERS DEFEATED', stats.kills ?? 0, (v) => String(Math.round(v))],
-      ['CARDS COLLECTED', stats.cards ?? 0, (v) => String(Math.round(v))],
-      ['DAMAGE TAKEN', stats.damage ?? 0, (v) => String(Math.round(v))],
+      ['FRIENDS RESCUED', stats.rescued ?? 0, (v) => `${Math.round(v)} / 3`],
+      ['EMBERS EARNED', stats.embers ?? 0, (v) => String(Math.round(v))],
     ] : [];
     items.forEach(([label, val, fmt], i) => {
       const x = 480 + (i - (items.length - 1) / 2) * 200, d = 600 + i * 260;
@@ -294,7 +304,7 @@ export function buildVictory(scene, { onBack, onRetry, stats }) {
     });
     const btnY = 598, bd = 600 + items.length * 260 + 200;
     const btns = onRetry
-      ? [button(scene, 375, btnY, 'Play Again (R)', () => leave(onRetry), 200, 46), button(scene, 585, btnY, 'Title (Enter)', () => leave(onBack), 200, 46)]
+      ? [button(scene, 375, btnY, 'Play Again (R)', () => leave(onRetry), 200, 46), button(scene, 585, btnY, 'Cellar (Enter)', () => leave(onBack), 200, 46)]
       : [button(scene, 480, btnY, 'Return to Title', () => leave(onBack), 240, 46)];
     btns.forEach((b) => { b.setAlpha(0); b.label.setFontSize(19); });
     scene.tweens.add({ targets: btns, alpha: 1, duration: 400, delay: bd });

@@ -1,41 +1,60 @@
-// 关卡和路线（改版方案 v3：分岔门 + 午夜时钟，10/10 定）。
-// 每关走 length 间房：第 1 间固定（first），最后 1 间固定（last：守门房或 Boss 房），中间每清完一间就开 2～3 扇门，
-// 每扇门上标着下一间是什么（战斗 / 精英 / 宝箱 / 老虎机），玩家选一扇走进去，不回头。
+// 关卡和路线（大改造第一期：整关路线图 + 新房间类型；午夜时钟改成通关后才开的午夜模式）。
+// 每关走 length 间房：第 1 间固定（first），倒数第 2 间固定篝火，最后 1 间固定（last：守门首领或 Boss 房），
+// 中间按路线图选门，门上标着下一间是什么（战斗 / 精英 / 宝箱 / 老虎机 / 商店 / 救援 / 挑战），不回头。
 // 怪物组合：spawns = { 类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、king 南瓜王。
 // hpMul / atkMul：这一关怪物的血量、攻击倍率（替代 v2 的「每关 +15%」，第一关降血让开局不那么硬）【建议】。
-// 午夜时钟每间战斗房重置，时长和分档增益见 MIDNIGHT。
+// 午夜模式里时钟每间战斗房重置，时长和分档增益见 MIDNIGHT。
 export const LEVELS = [
   {
     name: 'The Rutabaga Field',
     ground: 'ground_level1',
-    length: 5, // 3次中间选门，奖励房上限不变，每关至少3场战斗
+    length: 8, // 第 1 间 + 5 排分岔 + 篝火 + 守门首领
     hpMul: 0.7, atkMul: 1,
     first: { type: 'combat', spawns: { vamp: 2 }, layout: 'tutorial' },
-    last: { type: 'guard', spawns: { zomb: 1, vamp: 2, witch: 1 } },
-    combat: [{ vamp: 2, zomb: 1 }, { vamp: 1, zomb: 1, skel: 1 }, { zomb: 1, vamp: 1, witch: 1 }],
+    // 守门首领：champion 是一只放大的精英怪，有自己的名字和 Boss 血条；spawns 是一起出来的小怪
+    last: {
+      type: 'guard', spawns: { vamp: 2 },
+      champion: { type: 'zomb', cast: 'warden', hp: 1000, size: 1.8, affixes: ['armored'] },
+    },
+    combat: [{ vamp: 2, zomb: 1 }, { vamp: 1, zomb: 1, skel: 1 }, { zomb: 1, vamp: 1, witch: 1 }, { vamp: 3 }],
     elite: [{ vamp: 3, zomb: 1, witch: 1 }, { zomb: 2, vamp: 1, skel: 1 }],
-    /** 第 1 间清完后的门里一定有宝箱房（首层保底拿第二把武器） */
+    /** 战斗房第二波的概率（%），第 depth 排起才有 */
+    wave2: { chance: 30, from: 3 },
+    /** 精英房里几只带词缀、每只几条词缀 */
+    elites: { count: 1, affixes: 1 },
+    /** 救援房：三小波 */
+    rescue: [{ vamp: 2 }, { zomb: 1, vamp: 1 }, { vamp: 2, witch: 1 }],
+    /** 第 1 排里一定有宝箱房（首关保底拿第二把武器） */
     treasureAt: 1,
   },
   {
     name: 'The Pumpkin Patch',
     ground: 'ground_level2',
-    length: 5,
+    length: 8,
     hpMul: 1, atkMul: 1.1,
     first: { type: 'combat', spawns: { vamp: 3, zomb: 1 } },
-    last: { type: 'guard', spawns: { vamp: 2, zomb: 2, skel: 1, witch: 1 } },
-    combat: [{ vamp: 3, zomb: 1 }, { vamp: 2, skel: 1, witch: 1 }, { zomb: 2, skel: 1, vamp: 1 }],
+    last: {
+      type: 'guard', spawns: { skel: 2 },
+      champion: { type: 'witch', cast: 'hexmother', hp: 1100, size: 1.9, affixes: ['blazing', 'cursed'] },
+    },
+    combat: [{ vamp: 3, zomb: 1 }, { vamp: 2, skel: 1, witch: 1 }, { zomb: 2, skel: 1, vamp: 1 }, { witch: 2, vamp: 2 }],
     elite: [{ vamp: 3, zomb: 1, skel: 1, witch: 1 }, { zomb: 2, witch: 2, vamp: 1 }],
+    wave2: { chance: 45, from: 2 },
+    elites: { count: 2, affixes: 1 },
+    rescue: [{ vamp: 2, skel: 1 }, { zomb: 2 }, { witch: 1, vamp: 2, skel: 1 }],
   },
   {
     name: "The Pumpkin King's Manor",
     ground: 'ground_level3',
-    length: 5,
+    length: 8,
     hpMul: 1.2, atkMul: 1.2,
     first: { type: 'combat', spawns: { zomb: 2, vamp: 2 } },
     last: { type: 'boss', spawns: { king: 1, skel: 2 } },
-    combat: [{ skel: 2, vamp: 2, witch: 1 }, { zomb: 2, vamp: 2, skel: 1 }, { zomb: 1, skel: 1, witch: 2 }],
+    combat: [{ skel: 2, vamp: 2, witch: 1 }, { zomb: 2, vamp: 2, skel: 1 }, { zomb: 1, skel: 1, witch: 2 }, { vamp: 4, zomb: 1 }],
     elite: [{ skel: 2, vamp: 2, zomb: 1, witch: 1 }, { zomb: 3, vamp: 2, witch: 1 }],
+    wave2: { chance: 55, from: 1 },
+    elites: { count: 2, affixes: 2 },
+    rescue: [{ skel: 2, vamp: 1 }, { zomb: 2, witch: 1 }, { vamp: 3, skel: 1, witch: 1 }],
   },
 ];
 
@@ -43,19 +62,35 @@ export const LEVELS = [
 export const DIFFICULTY = { enabled: true, mode: 'table' };
 
 /**
- * 分岔门。
- * weights：抽门时各类房间的权重；maxPerLevel：每关最多出现几次（宝箱、老虎机）。
- * 门数在 doors.min～max 之间随机，至少有一扇是战斗或精英。
+ * 路线图（大改造第一期）：每关进门前就生成整张图（core/route.js 的 genMap），Tab 随时看。
+ * 第 0 排是开局房，最后一排是守门首领 / Boss，倒数第二排固定篝火；中间每排 widths 里随机几个节点，
+ * 每个节点连向下一排 1～2 个（房间最多开两扇门）。
+ * quota：每关中间排各种特殊房间的个数，其余按 fill 权重填战斗或精英。minRow：最早出现在第几排。
  * clearHeal：清完一间战斗房回多少血【建议】；elitePumpkinMul：精英房南瓜掉率倍数。
  */
 export const ROUTE = {
-  doors: { min: 2, max: 3 },
-  weights: { combat: 3, elite: 1.4, treasure: 1.2, slots: 1.1 },
-  maxPerLevel: { treasure: 1, slots: 1 },
-  clearHeal: 8,
+  widths: [2, 3],
+  quota: { treasure: 1, shop: 1, rescue: 1, slots: 1, challenge: 1, elite: 1 },
+  minRow: { shop: 2, rescue: 2, elite: 2, challenge: 2, slots: 1, treasure: 1 },
+  fill: { combat: 5, elite: 1 },
+  clearHeal: 6,
   elitePumpkinMul: 2,
-  /** 宝箱房里有一把是强化版的概率（%） */
+  /** 宝箱房里有一把是雕刻版的概率（%） */
   treasureEnhChance: 15,
+};
+
+/**
+ * 篝火房：二选一，休息回 heal% 最大血量，或者雕刻一把武器（见 actions.js 的 CARVINGS）。
+ * 商店：三个台子，价格见 prices（南瓜）。挑战房：tasks 里随机一个条件，做到了给一张行为卡三选一 + reward 个南瓜。
+ */
+export const REST = { heal: 45 };
+export const SHOP = { prices: { heart: 4, card: 6, weapon: 9, carve: 8 }, heartHeal: 35 };
+export const CHALLENGE = {
+  tasks: [
+    { id: 'nohit', label: 'Trial of the Untouched', desc: 'Clear the room without getting hit' },
+    { id: 'quick', label: 'Trial of Haste', desc: 'Clear the room in 25 seconds', seconds: 25 },
+  ],
+  reward: 5,
 };
 
 /**
@@ -65,7 +100,7 @@ export const ROUTE = {
  * warn：剩多少秒开始滴答提醒。
  */
 export const MIDNIGHT = {
-  enabled: true,
+  enabled: true, // 只在午夜模式里生效（见 meta.js 的 MIDNIGHT_MODE），普通模式不计时
   startHour: 21,
   roomSeconds: 30, // 每间战斗房秒数【建议】
   // spd：走路移速倍率；dmg：伤害倍率；cd：攻击冷却倍率，越小出招越频繁。

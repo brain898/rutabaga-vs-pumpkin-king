@@ -2,15 +2,17 @@
 // 这也是武器模块的参考写法：子 agent A 写别的武器时照这个结构。
 // 挥砍动画：蓄力（往后收）→ 挥出（判定在这一刻）→ 停顿 → 收回。动画只 tween this.pose，主角负责把武器画在对应位置。
 // 改版 v3：按住连砍是三连击，第 3 下伤害翻倍、大击退、角度更大，打完多停一会儿；挥砍会打掉范围内的敌方弹幕。
+// 大改造第一期：右键特技「突刺」（主角朝瞄准方向冲出去，路上的怪都吃伤害，全程无敌）。
+// 雕刻 a「Crescent」：三连击第 3 下飞出一道剑气；雕刻 b「Whirl Lunge」：突刺结束时原地转一圈。
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
-import { meleeArc, hitTarget } from '../core/combat.js';
+import { meleeArc, hitTarget, inCircle } from '../core/combat.js';
 import { tex } from '../core/assets.js';
 import { shake, hitstop, burst } from '../core/fx.js';
 import { sfx } from '../core/sfx.js';
 import { REST_POSE } from '../entities/player.js';
-import { slashAnim, embers, ENH_TINT } from './common.js';
+import { slashAnim, embers, ENH_TINT, spawnShot, trailEmitter, specialReady, specialUsed, ringFx } from './common.js';
 
 /** 挥砍各段时长（毫秒）。总长 290 毫秒，比攻速封顶时的攻击间隔 500 毫秒短 */
 const T_WINDUP = 40, T_SWING = 90, T_HOLD = 50, T_RECOVER = 110;
@@ -21,6 +23,7 @@ class Sword {
     this.ctx = ctx;
     this.id = o.id;          // 回退时 id 可能是别的武器（还没实现的武器用长剑行为代替）
     this.enh = o.enh;
+    this.carve = o.carve;
     this.slot = o.slot;
     this.texture = `weapon_${o.id}${o.enh ? '_plus' : ''}`;
     this.cd = 0;
@@ -36,7 +39,51 @@ class Sword {
 
   update(dt, input) {
     this.cd -= dt;
-    if (input.attack && this.cd <= 0) this.attack(input.aim);
+    if (this.lungeHits) this.lungeTick();
+    if (specialReady(this, input, dt) && !this.lungeHits) { this.special(input.aim); return; }
+    if (input.attack && this.cd <= 0 && !this.lungeHits) this.attack(input.aim);
+  }
+
+  // ---------- 特技：突刺 ----------
+  special(aim) {
+    const p = this.ctx.player, S = CONFIG.specials.sword, scene = this.ctx.scene, pose = this.pose;
+    specialUsed(this);
+    this.chain?.stop();
+    pose.aim = aim;
+    Object.assign(pose, { off: 0, reach: 1.55, trail: true, frame: 1 });
+    this.lungeHits = new Set();
+    this.lungeAim = aim;
+    p.lunge(aim, cells(S.dist), S.dur, () => this.endLunge());
+    sfx.lunge?.();
+    bus.emit(EV.PLAYER_ATTACK, { weapon: 'sword', angle: aim, kind: 'melee' });
+    slashAnim(this.ctx, 'fx_slash_sword', aim, cells(1.4), { scale: 0.8, tint: 0xfff2c0 });
+    scene.cameras.main.shake(90, 0.003);
+  }
+
+  /** 突刺中每帧：身边一圈内还没被戳过的怪各吃一下 */
+  lungeTick() {
+    const p = this.ctx.player, S = CONFIG.specials.sword;
+    inCircle(this.ctx, p.x, p.y, p.radius + cells(S.width), (t, a) => {
+      if (this.lungeHits.has(t)) return;
+      this.lungeHits.add(t);
+      hitTarget(t, S.dmg, { enh: this.enh, angle: this.lungeAim, kb: S.kb, weapon: 'sword' });
+      if (t.isEnemy) burst(this.ctx.scene, t.x, t.y, 0xfff0c0, 6);
+    });
+  }
+
+  endLunge() {
+    const p = this.ctx.player, scene = this.ctx.scene;
+    this.lungeHits = null;
+    if (this.carve === 'b') {
+      // Whirl Lunge：原地转一圈，身边一圈都吃伤害
+      const W = CONFIG.carveFx.whirl, r = cells(W.radius);
+      inCircle(this.ctx, p.x, p.y, r, (t, a) => hitTarget(t, W.dmg, { enh: true, angle: a, kb: 0.7, weapon: 'sword' }));
+      for (let k = 0; k < 4; k++) slashAnim(this.ctx, 'fx_slash_sword', k * Math.PI / 2, r * 0.9, { scale: 0.9, tint: ENH_TINT });
+      ringFx(scene, p.x, p.y, r, 0xffd36b, { width: 4, duration: 240 });
+      sfx.heavy();
+    }
+    Object.assign(this.pose, REST_POSE, { aim: null, trail: false, frame: null });
+    this.cd = Math.max(this.cd, 0.12);
   }
 
   attack(aim) {
@@ -82,6 +129,7 @@ class Sword {
     if (heavy) {
       sfx.heavy();
       if (hits) { shake(scene, 0.18, 120); hitstop(scene, 0.07); }
+      if (this.carve === 'a') this.crescent(aim);
     }
 
     // 挥砍拖尾：有美术帧动画（fx_slash_sword）就播它，重击放大染金、强化版染橙加火星；没有就用旧的白色月牙
@@ -105,6 +153,23 @@ class Sword {
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'sword', angle: aim, kind: 'melee' });
   }
 
+  /** Crescent 雕刻：三连击第 3 下飞出一道穿透的剑气 */
+  crescent(aim) {
+    const p = this.ctx.player, C = CONFIG.carveFx.crescent, scene = this.ctx.scene;
+    const s = spawnShot(this.ctx, {
+      key: 'fx_slash', x: p.x + Math.cos(aim) * p.radius, y: p.y - p.radius * 0.4 + Math.sin(aim) * p.radius,
+      angle: aim, speed: cells(C.pspd), range: cells(C.range), length: cells(1.3), radius: 20,
+    });
+    s.setTint(0xffd36b).setAlpha(0.9).setFlipY(Math.cos(aim) < 0);
+    const ghosts = trailEmitter(scene, s, (x, y) => scene.add.image(x, y, s.texture.key).setScale(s.scaleX, s.scaleY).setRotation(s.rotation).setFlipY(s.flipY).setTintFill(ENH_TINT).setDepth(s.depth - 1), { interval: 0.03, life: 160, alpha: 0.35 });
+    s.tick = (dt) => { ghosts.step(dt); if (s.baseTick(dt)) s.destroy(); };
+    const hitSet = new Set();
+    const hit = (t) => { if (hitSet.has(t)) return; hitSet.add(t); hitTarget(t, C.dmg, { enh: true, angle: aim, kb: 0.4, weapon: 'sword' }); };
+    s.onHitEnemy = hit;
+    s.onHitBreakable = hit;
+    s.onHitSolid = () => s.destroy();
+  }
+
   /** 打掉挥砍范围内的敌方弹幕（女巫的小南瓜、骷髅的骨头）。弹道有 onDeflect 就交给它（骨头弹回去），没有就直接打碎 */
   deflect(p, aim, reach, arcDeg) {
     const half = (arcDeg * Math.PI) / 360 + 0.25;
@@ -124,6 +189,7 @@ class Sword {
 
   onUnequip() {
     this.chain?.stop();
+    this.lungeHits = null;
     Object.assign(this.pose, REST_POSE, { aim: null, trail: false, frame: null });
   }
 

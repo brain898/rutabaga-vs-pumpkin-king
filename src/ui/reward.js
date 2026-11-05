@@ -1,4 +1,5 @@
 // 结算界面：卡牌三选一 + 重抽 + 老虎机 + 武器栏满时的替换选择。负责人：子 agent E。
+import Phaser from 'phaser';
 // 改版 v3：叠在房间上面（房间暂停、半透明能看见），分两种模式：
 //   mode 'cards'：清完战斗房，三张卡居中 + 重抽，选一张点 Continue；
 //   mode 'slots'：老虎机房里按 E 打开，只有老虎机，Leave 关掉。'both' = 旧的一页全放（调试用）。
@@ -7,6 +8,7 @@ import { run } from '../core/run-state.js';
 import { EV, listen } from '../core/events.js';
 import { rollOffer, isRare, cardText } from '../core/cards.js';
 import { tex, imageInfo } from '../core/assets.js';
+import { save } from '../core/save.js';
 import { text, button, COLORS } from './style.js';
 import { slotSfx } from './slot-sfx.js';
 import { touchHitArea } from './touch.js';
@@ -37,7 +39,8 @@ const wkey = (scene, id, enh) => tex(scene, enh ? `weapon_${id}_plus` : `weapon_
 export function buildReward(scene, { onContinue, mode = 'cards' }) {
   const D = CONFIG.drops;
   const ids = CONFIG.weaponIds;
-  const showCards = mode !== 'slots', showSlots = mode !== 'cards';
+  // 'perks'：挑战房过关的奖励，只出行为卡
+  const showCards = mode !== 'slots', showSlots = mode === 'slots' || mode === 'both';
   const XS = showSlots ? CARD_XS : [300, 480, 660];
   const MACHINE = { ...MACHINE0, x: showCards ? MACHINE0.x : 480 };
   scene.add.rectangle(480, 320, 960, 640, 0x120d0a, showSlots ? 0.9 : 0.8);
@@ -79,7 +82,7 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
   function dealCards(flip = true) {
     cardObjs.forEach((c) => c.destroy());
     picked = -1;
-    offer = rollOffer(3);
+    offer = rollOffer(3, mode === 'perks');
     cardObjs = offer.map((card, i) => {
       const c = makeCard(card, i);
       if (flip) {
@@ -104,7 +107,8 @@ export function buildReward(scene, { onContinue, mode = 'cards' }) {
   const blocked = () => !!pending || done;
 
   // ---------- 重抽 ----------
-  const rerollCost = () => D.rerollBase + D.rerollInc * run.rerollCount;
+  // 营地升级 Lucky Charm：每间房第一次重抽免费
+  const rerollCost = () => (save.level('reroll') && run.rerollCount === 0 ? 0 : D.rerollBase + D.rerollInc * run.rerollCount);
   const reroll = !showCards ? null : priceButton(scene, XS[1], 425, 'Reroll', () => {
     const cost = rerollCost();
     if (blocked() || spinning || run.pumpkins < cost) return;
@@ -377,6 +381,13 @@ export function cardFace(scene, card, width, minFont = 0) {
   const title = text(scene, 0, at(L.titleY), t.title, fs(t.perk ? 14 : 16), '#3a2412').setStroke('#f3e2c0', 3);
   const line = text(scene, 0, at(L.lineY), t.line, fs(t.perk ? 12 : 14), '#5a3416').setStroke('#f3e2c0', 3);
   const kids = [bg, icon, title, line];
+  if (t.family) {
+    // 流派小标签：「FIRE 1/3」，拿满 3 张有套装效果
+    const f = t.family, tag = `${f.label.toUpperCase()} ${Math.min(3, f.have + (run.perks[card.perk] ? 0 : 1))}/3`;
+    const lbl = text(scene, 0, at(0.585), tag, fs(11), f.color).setStroke('#2a1608', 4);
+    const pill = scene.add.rectangle(0, at(0.585), lbl.width + 14, lbl.height + 2, 0x2a1608, 0.85).setStrokeStyle(2, Phaser.Display.Color.HexStringToColor(f.color).color, 0.9);
+    kids.push(pill, lbl);
+  }
   if (key === 'card_rare') {
     // 高档卡：金边（卡面本身是金边模板）+ 闪光
     for (let k = 0; k < 3; k++) {

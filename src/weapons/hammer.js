@@ -1,19 +1,23 @@
 // 大锤：左键开始前摇（期间移速降低、朝向锁定、大锤举过头顶），前摇结束砸地，范围内全部命中。
 // 冷却 = max(攻击间隔, 前摇)。
+// 大改造第一期：右键特技「震地」，从脚下扩出几圈冲击波，每只怪吃一次伤害并眩晕。
+// 雕刻 a「Aftershock」：砸地后过一会儿同一处再震一次；雕刻 b「Featherweight」：前摇减半。
 import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
-import { inCircle, hitTarget } from '../core/combat.js';
+import { inCircle, hitTarget, stun } from '../core/combat.js';
 import { shake, hitstop } from '../core/fx.js';
+import { playFx } from '../core/fx-anim.js';
 import { REST_POSE } from '../entities/player.js';
-import { hitAnim } from './common.js';
+import { hitAnim, specialReady, specialUsed, ringFx } from './common.js';
 
 class Hammer {
   constructor(ctx, o) {
     this.ctx = ctx;
     this.id = 'hammer';
     this.enh = o.enh;
+    this.carve = o.carve;
     this.slot = o.slot;
     this.texture = `weapon_hammer${o.enh ? '_plus' : ''}`;
     this.cd = 0;
@@ -28,18 +32,60 @@ class Hammer {
   update(dt, input) {
     this.cd -= dt;
     if (this.wind > 0) {
+      this.scd = Math.max(0, (this.scd || 0) - dt);
       this.wind -= dt;
       if (this.wind <= 0) this.slam();
       return;
     }
+    if (specialReady(this, input, dt)) { this.quake(); return; }
     if (input.attack && this.cd <= 0) this.startWind(input.aim);
+  }
+
+  /** 前摇秒数（Featherweight 雕刻减半） */
+  get windup() { return this.cfg.windup * (this.carve === 'b' ? CONFIG.carveFx.feather.windup : 1); }
+
+  // ---------- 特技：震地 ----------
+  quake() {
+    const p = this.ctx.player, S = CONFIG.specials.hammer, scene = this.ctx.scene, pose = this.pose;
+    specialUsed(this);
+    this.cd = Math.max(this.cd, 0.3);
+    this.chain?.stop();
+    pose.aim = Math.PI / 2;
+    this.chain = scene.tweens.chain({
+      targets: pose,
+      tweens: [
+        { off: -2.2, reach: 0.6, duration: 120, ease: 'Quad.Out', onStart: () => { pose.frame = 0; } },
+        { off: 0.5, reach: 1.2, duration: 70, ease: 'Quad.In', onStart: () => { pose.frame = 1; pose.trail = true; } },
+        { off: REST_POSE.off, reach: REST_POSE.reach, duration: 260, ease: 'Quad.Out', onStart: () => { pose.frame = 3; pose.trail = false; }, onComplete: () => { pose.aim = null; pose.frame = null; } },
+      ],
+    });
+    const hitSet = new Set(), R = cells(S.radius), x = p.x, y = p.y + p.radius * 0.5;
+    scene.time.delayedCall(190, () => {
+      shake(scene, 0.55, 260);
+      for (let i = 0; i < S.rings; i++) {
+        scene.time.delayedCall(i * 110, () => {
+          const r = R * (i + 1) / S.rings;
+          ringFx(scene, x, y, r, this.enh ? 0xffd36b : 0xf3e9dc, { width: 6, duration: 300, from: 0.6 });
+          playFx(scene, 'fx_shockwave', x, y, r * 2.1, { depth: y - 2 });
+          inCircle(this.ctx, x, y, r, (t, a) => {
+            if (hitSet.has(t)) return;
+            hitSet.add(t);
+            hitTarget(t, S.dmg, { enh: this.enh, angle: a, kb: S.kb, weapon: 'hammer', noStop: true });
+            if (t.isEnemy) stun(t, S.stun);
+          });
+        });
+      }
+      this.dust(x, y, R * 0.5);
+      bus.emit(EV.PLAYER_ATTACK, { weapon: 'hammer', angle: Math.PI / 2, kind: 'slam' });
+    });
   }
 
   startWind(aim) {
     const cfg = this.cfg, p = this.ctx.player, scene = this.ctx.scene, pose = this.pose;
-    this.wind = cfg.windup;
+    const windup = this.windup;
+    this.wind = windup;
     this.aimAt = aim;
-    this.cd = Math.max(run.attackInterval('hammer'), cfg.windup);
+    this.cd = Math.max(run.attackInterval('hammer'), windup);
     p.moveMult = cfg.windMove / 100;
     p.aimLocked = true;
     this.chain?.stop();
@@ -48,8 +94,8 @@ class Hammer {
     this.chain = scene.tweens.chain({
       targets: pose,
       tweens: [
-        { off: -2.0, reach: 0.55, duration: Math.max(60, cfg.windup * 1000 * 0.8), ease: 'Quad.Out', onStart: () => { pose.frame = 0; } },
-        { off: -2.1, duration: Math.max(20, cfg.windup * 1000 * 0.2), ease: 'Sine.InOut' },
+        { off: -2.0, reach: 0.55, duration: Math.max(60, windup * 1000 * 0.8), ease: 'Quad.Out', onStart: () => { pose.frame = 0; } },
+        { off: -2.1, duration: Math.max(20, windup * 1000 * 0.2), ease: 'Sine.InOut' },
       ],
     });
   }
@@ -82,6 +128,15 @@ class Hammer {
     // 砸地落点的裂纹（美术 v4 的扁椭圆），大小盖住伤害范围，压在角色下面；没有这张图就只有下面的尘土圈
     hitAnim(scene, 'fx_crack', cx, cy, r * 2.8, this.enh, { depth: cy - 3 });
     this.dust(cx, cy, r);
+    if (this.carve === 'a') {
+      // Aftershock：同一处再震一次，伤害打折
+      const A = CONFIG.carveFx.aftershock;
+      scene.time.delayedCall(A.delay * 1000, () => {
+        inCircle(this.ctx, cx, cy, r * 1.15, (t, a) => hitTarget(t, cfg.dmg * A.mul, { enh: true, angle: a, kb: cfg.kb * 0.5, weapon: 'hammer', noStop: true }));
+        ringFx(scene, cx, cy, r * 1.15, 0xffa040, { width: 5, duration: 260 });
+        shake(scene, 0.25, 120);
+      });
+    }
     p.view.nudge(Math.cos(aim) * 8, Math.sin(aim) * 5, 200);
     p.view.squash(1.12, 0.88, 200);
     bus.emit(EV.PLAYER_ATTACK, { weapon: 'hammer', angle: aim, kind: 'slam' });

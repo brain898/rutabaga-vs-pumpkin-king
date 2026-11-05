@@ -4,8 +4,11 @@ import { BASE, PLAYER_DISPLAY, DODGE, PLAYER_KNOCKBACK } from './base.js';
 import { WEAPONS, WEAPON_IDS, WEAPON_DISPLAY } from './weapons.js';
 import { MONSTERS, MONSTER_DISPLAY } from './monsters.js';
 import { BOSS, BOSS_DISPLAY } from './boss.js';
-import { DROPS, CARDS, CARD_STATS, PERKS } from './economy.js';
-import { LEVELS, DIFFICULTY, ROUTE, MIDNIGHT } from './levels.js';
+import { DROPS, CARDS, CARD_STATS, PERKS, FAMILIES, BURN } from './economy.js';
+import { LEVELS, DIFFICULTY, ROUTE, MIDNIGHT, REST, SHOP, CHALLENGE } from './levels.js';
+import { SPECIALS, LANTERN, PERFECT, AFFIXES, ELITE, CARVINGS, CARVE_FX } from './actions.js';
+import { EMBERS, UPGRADES, STARTING_WEAPONS, MIDNIGHT_MODE } from './meta.js';
+import * as STORY from './story.js';
 import { RULES } from './rules.js';
 import { ROOM, OBSTACLES, OBSTACLE_FX, OBSTACLE_SHADOW, DECALS, NIGHT, TEMPLATES, BOSS_LAYOUT } from './room.js';
 import { ANIM } from './anim.js';
@@ -25,10 +28,27 @@ export const CONFIG = {
   drops: DROPS,
   cards: CARDS,
   perks: PERKS,
+  families: FAMILIES,
+  burn: BURN,
   levels: LEVELS,
   difficulty: DIFFICULTY,
   route: ROUTE,
   midnight: MIDNIGHT,
+  rest: REST,
+  shop: SHOP,
+  challenge: CHALLENGE,
+  specials: SPECIALS,
+  lantern: LANTERN,
+  perfect: PERFECT,
+  affixes: AFFIXES,
+  elite: ELITE,
+  carvings: CARVINGS,
+  carveFx: CARVE_FX,
+  embers: EMBERS,
+  upgrades: UPGRADES,
+  startingWeapons: STARTING_WEAPONS,
+  midnightMode: MIDNIGHT_MODE,
+  story: STORY,
   rules: RULES,
   room: ROOM,
   obstacles: OBSTACLES,

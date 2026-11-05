@@ -40,13 +40,41 @@ export const CARDS = [
  * icon 用现有素材；数值都是【建议】。
  */
 export const PERKS = {
-  jack: { label: "Jack's Revenge", desc: 'Kills burst like bombs', icon: 'boss_bomb_armed', w: 22, delay: 0.8, radius: 1.3, dmg: 30 },
-  seed: { label: 'Seed Spitter', desc: 'Every 3rd hit: a seed', icon: 'proj_seed', w: 22, every: 3, dmg: 14, spd: 12, range: 7 },
-  ember: { label: 'Ember Roll', desc: 'Rolls leave fire', icon: 'fx_ember', w: 20, life: 1.4, radius: 0.55, dps: 10 },
-  root: { label: 'Root Snare', desc: 'Hits may root foes', icon: 'weapon_staff', w: 20, chance: 15, dur: 1 },
-  hearty: { label: 'Hearty Swede', desc: '+15 HP after fights', icon: 'pickup_heart', w: 18, heal: 15 },
-  thick: { label: 'Thick Skin', desc: 'Getting hit hurts foes', icon: 'icon_hp', w: 18, radius: 1.4, dmg: 20 },
+  // 火：烧
+  jack: { family: 'fire', label: "Jack's Revenge", desc: 'Kills burst like bombs', icon: 'boss_bomb_armed', w: 22, delay: 0.8, radius: 1.3, dmg: 30 },
+  ember: { family: 'fire', label: 'Ember Roll', desc: 'Rolls leave fire', icon: 'fx_ember', w: 20, life: 1.4, radius: 0.55, dps: 10 },
+  kindling: { family: 'fire', label: 'Kindling', desc: 'Crits set foes ablaze', icon: 'proj_bomb', w: 18 },
+  bonfire: { family: 'fire', label: 'Bonfire Heart', desc: 'Lantern charges +50%', icon: 'obs_bomb_lit', w: 16, mul: 50 },
+  // 根：控
+  root: { family: 'root', label: 'Root Snare', desc: 'Hits may root foes', icon: 'weapon_staff', w: 20, chance: 15, dur: 1 },
+  hearty: { family: 'root', label: 'Hearty Swede', desc: '+15 HP after fights', icon: 'pickup_heart', w: 18, heal: 15 },
+  thick: { family: 'root', label: 'Thick Skin', desc: 'Getting hit hurts foes', icon: 'icon_hp', w: 18, radius: 1.4, dmg: 20 },
+  bramble: { family: 'root', label: 'Bramble Roll', desc: 'Rolling roots foes', icon: 'obs_hedge', w: 16, radius: 1.0, dur: 1.2 },
+  // 种子：多打几下、多拿南瓜
+  seed: { family: 'seed', label: 'Seed Spitter', desc: 'Every 3rd hit: a seed', icon: 'proj_seed', w: 22, every: 3, dmg: 14, spd: 12, range: 7 },
+  harvest: { family: 'seed', label: 'Good Harvest', desc: 'Kills may drop pumpkins', icon: 'pickup_pumpkin', w: 18, chance: 25 },
+  sprout: { family: 'seed', label: 'Sprouting', desc: 'Heal 1 per kill', icon: 'decal_sprouts', w: 18, heal: 1 },
+  // 灯：完美翻滚和灯笼大招
+  afterglow: { family: 'light', label: 'Afterglow', desc: 'PERFECT rolls heal 6', icon: 'hero_big', w: 16, heal: 6 },
+  echo: { family: 'light', label: 'Flare Echo', desc: 'Lantern bursts twice', icon: 'proj_orb', w: 14, mul: 0.5, delay: 0.5 },
+  moth: { family: 'light', label: 'Moth to Flame', desc: '+15% crit, lantern full', icon: 'icon_crit', w: 16, crit: 15 },
 };
+
+/**
+ * 行为卡的流派：同一流派拿满 3 张，触发套装效果（一局只触发一次，之后一直有效）。
+ *   fire  Wildfire：所有命中都点燃（每秒 burn.dps，持续 burn.dur 秒）
+ *   root  Deep Roots：被减速、定身、眩晕的怪受到伤害 × (1 + dmg%)
+ *   seed  Overgrowth：每 2 次攻击就射一颗南瓜籽，南瓜籽穿透
+ *   light Radiance：灯火充能翻倍
+ */
+export const FAMILIES = {
+  fire: { label: 'Fire', color: '#ff7a3a', set: 'Wildfire', setDesc: 'Every hit sets foes ablaze' },
+  root: { label: 'Root', color: '#8ac85a', set: 'Deep Roots', setDesc: 'Slowed foes take +40% damage', dmg: 40 },
+  seed: { label: 'Seed', color: '#ffd36b', set: 'Overgrowth', setDesc: 'Seeds every 2nd hit, and they pierce' },
+  light: { label: 'Light', color: '#fff0b0', set: 'Radiance', setDesc: 'Lantern charges twice as fast' },
+};
+/** 燃烧：Kindling 暴击点燃、Wildfire 全部点燃 */
+export const BURN = { dps: 8, dur: 2 };
 
 /** 卡牌文字和图标（游戏内文字全部英文） */
 export const CARD_STATS = {

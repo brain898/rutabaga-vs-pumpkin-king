@@ -1,5 +1,6 @@
 // Viewport-space touch controls in the black side rails. Desktop inputs stay unchanged.
 import { CONFIG, cells } from '../config/index.js';
+import { run } from '../core/run-state.js';
 export const touchMode = {
   enabled: new URLSearchParams(location.search).get('touch') === '1' || matchMedia('(pointer: coarse)').matches,
 };
@@ -128,9 +129,11 @@ class TouchControls {
       <div class="touch-attack-zone" data-control="attack"></div>
       <div class="touch-stick touch-attack"><span>Attack</span><i></i></div>
       <button data-control="roll">Roll</button>
-      <button data-control="throw">Throw</button>
+      <button data-control="throw">Skill</button>
+      <button data-control="lantern">Lantern</button>
       <button data-control="switch">Switch</button>
       <button data-control="use">Use</button>
+      <button data-control="map">Map</button>
       <button data-control="pause">Pause</button>`;
     document.getElementById('game').append(this.root);
     this.moveStick = this.root.querySelector('.touch-move');
@@ -164,7 +167,7 @@ class TouchControls {
     this.aim = this.scene.ctx.player.aim;
     if (this.layout) this.place(this.moveStick, this.layout.move);
     this.buttons.throw.classList.remove('aiming');
-    this.buttons.throw.textContent = 'Throw';
+    this.buttons.throw.textContent = 'Skill';
     this.aimPreview.clear();
     for (const id of captured) if (id != null && this.root.hasPointerCapture(id)) this.root.releasePointerCapture(id);
     for (const stick of [this.moveStick, this.attackStick]) {
@@ -195,6 +198,7 @@ class TouchControls {
       return;
     }
     if (!this.playable) return;
+    if (control === 'map') { this.scene.openMap?.(); return; }
     const point = this.point(e);
     if (control === 'move' && this.moveId == null) {
       this.moveId = e.pointerId;
@@ -251,16 +255,18 @@ class TouchControls {
 
   onUp(e) {
     if (e.pointerId === this.throwId) {
-      if (e.type === 'pointerup' && this.throwDragged && this.playable &&
-        this.scene.ctx.player.weapon?.id === 'axe' && this.scene.ctx.player.weapon.state === 'hand') {
-        this.aim = this.throwAim;
-        this.throwReleaseAim = this.throwAim;
+      // 特技按钮：拖出方向松手放；斧头以外的武器轻点也放（朝当前瞄准方向），斧头轻点取消，免得误扔
+      const w = this.scene.ctx.player.weapon;
+      const tap = !this.throwDragged && w?.id !== 'axe';
+      if (e.type === 'pointerup' && (this.throwDragged || tap) && this.playable && w && (w.id !== 'axe' || w.state === 'hand')) {
+        if (this.throwDragged) this.aim = this.throwAim;
+        this.throwReleaseAim = this.throwDragged ? this.throwAim : this.aim;
         this.queued.throw = true;
       }
       this.throwId = null;
       this.throwDragged = false;
       this.buttons.throw.classList.remove('aiming');
-      this.buttons.throw.textContent = 'Throw';
+      this.buttons.throw.textContent = 'Skill';
       this.aimPreview.clear();
     }
     if (e.pointerId === this.moveId) {
@@ -289,7 +295,7 @@ class TouchControls {
     if (secondary) this.throwReleaseAim = null;
     return { mx: this.mx, my: this.my, aim, aiming: this.throwId != null,
       attack: this.attacking && this.throwId == null && !secondary,
-      dodge: this.consume('roll'), secondary, switchWeapon: this.consume('switch') };
+      dodge: this.consume('roll'), secondary, switchWeapon: this.consume('switch'), lantern: this.consume('lantern') };
   }
 
   setUse(near) { this.buttons.use.hidden = !near; }
@@ -315,8 +321,11 @@ class TouchControls {
     this.place(this.buttons.pause, { x: left, y: 34 });
     this.place(this.buttons.switch, { x: left, y: 98 });
     this.place(this.buttons.use, { x: left, y: 162 });
+    this.place(this.buttons.map, { x: left, y: 226 });
     this.place(this.buttons.roll, { x: right, y: Math.max(48, h * 0.18) });
-    this.place(this.buttons.throw, { x: right, y: Math.max(116, h * 0.43) });
+    const skillY = Math.max(116, h * 0.38);
+    this.place(this.buttons.throw, { x: right, y: skillY });
+    this.place(this.buttons.lantern, { x: right, y: Math.min(h - 160, skillY + 66) });
   }
 
   sync(portrait) {
@@ -327,14 +336,16 @@ class TouchControls {
     this.root.hidden = portrait || (!this.playable && !paused);
     this.root.classList.toggle('paused', paused);
     this.buttons.pause.textContent = paused ? 'Resume' : 'Pause';
-    this.buttons.throw.hidden = this.scene.ctx.player.weapon?.id !== 'axe';
-    this.buttons.throw.disabled = this.scene.ctx.player.weapon?.state !== 'hand' || this.scene.ctx.player.weapon?.cd > 0;
+    const w = this.scene.ctx.player.weapon;
+    this.buttons.throw.hidden = !w;
+    this.buttons.throw.disabled = w?.id === 'axe' ? w.state !== 'hand' || w.cd > 0 : w?.scd > 0;
+    this.buttons.lantern.disabled = !run.lanternFull;
     if (!this.playable && this.throwId != null) this.reset();
     if (this.buttons.throw.hidden && this.throwId != null) this.reset();
     this.aimPreview.clear();
     if (this.playable && this.throwId != null) {
       const p = this.scene.ctx.player, angle = this.throwAim;
-      const length = Math.min(cells(CONFIG.weapons.axe.trange), 240);
+      const length = Math.min(cells(this.scene.ctx.player.weapon?.id === 'axe' ? CONFIG.weapons.axe.trange : 4), 240);
       const startY = p.y - p.radius * 0.4;
       const x = p.x + Math.cos(angle) * length, y = startY + Math.sin(angle) * length;
       this.aimPreview.lineStyle(3, this.throwDragged ? 0xffd36b : 0x9c9382, 0.9);

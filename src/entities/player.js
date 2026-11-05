@@ -1,6 +1,9 @@
 // 主角（公共文件）：移动、瞄准、武器栏、受伤、无敌帧、死亡。
 // 武器的攻击逻辑在 src/weapons/ 里，主角只负责把输入交给当前武器，并把武器图挂在手上。
 // 攻击方向跟鼠标；不攻击时武器常驻在手上，方向跟角色朝向（不跟鼠标转）。
+// 大改造第一期：右键 = 当前武器的特技（input.secondary，武器自己处理）；Q = 灯笼大招（交给 scene.lantern）；
+// 翻滚无敌帧里本该挨的打 = 完美翻滚（子弹时间 + 必定暴击）；武器可以用 lunge() 带着主角冲刺（长剑突刺）。
+// 子弹时间里物理世界整体变慢，主角的速度乘 scene.timeComp 抵消，所以主角照常快。
 import Phaser from 'phaser';
 import { CONFIG, cells } from '../config/index.js';
 import { sfx } from '../core/sfx.js';
@@ -58,6 +61,12 @@ export class Player {
     // 输入
     const kb = scene.input.keyboard;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,FIVE,Q,SPACE');
+    /** 武器带着主角冲刺（lunge）：剩余时间和速度，期间不读移动输入 */
+    this.lungeT = 0;
+    this.lungeVx = 0;
+    this.lungeVy = 0;
+    /** 这次翻滚已经触发过完美翻滚 */
+    this.perfectUsed = false;
     // 闪避翻滚（改版 v3）：dodgeT 翻滚剩余时间，dodgeInv 无敌剩余时间，dodgeCd 冷却
     this.dodgeT = 0;
     this.dodgeInv = 0;
@@ -84,7 +93,9 @@ export class Player {
     scene.input.on('wheel', (p, objs, dx, dy) => { if (!touchMode.enabled && !this.dead) run.cycleWeapon(dy > 0 ? 1 : -1); });
     // 数字键切武器栏；平时只有 2 栏，3～5 只在隐藏房间扩栏后有用（空栏 setActiveSlot 会忽略）
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].forEach((k, i) => this.keys[k].on('down', () => { if (!touchMode.enabled) run.setActiveSlot(i); }));
-    this.keys.Q.on('down', () => { if (!touchMode.enabled) run.cycleWeapon(1); });
+    // Q：灯笼大招（大改造前 Q 是切武器，切武器还有滚轮、1～5）
+    this.lanternQueued = false;
+    this.keys.Q.on('down', () => { if (!touchMode.enabled) this.lanternQueued = true; });
     // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
     this.dodgeQueued = false;
     this.keys.SPACE.on('down', () => { if (!touchMode.enabled) this.dodgeQueued = true; });
@@ -108,9 +119,9 @@ export class Player {
     this.weapons = run.weapons.map((w, slot) => {
       if (!w) { old[slot]?.destroy?.(); return null; }
       const prev = old[slot];
-      if (prev && prev.id === w.id && prev.enh === w.enh) return prev;
+      if (prev && prev.id === w.id && prev.enh === w.enh && prev.carve === (w.carve ?? null)) return prev;
       prev?.destroy?.();
-      return createWeapon(this.ctx, w.id, w.enh, slot);
+      return createWeapon(this.ctx, w.id, w.enh, slot, w.carve);
     });
     if (this.activeIndex !== run.activeSlot) {
       old[this.activeIndex]?.onUnequip?.();
@@ -135,7 +146,28 @@ export class Player {
     // 摄像机放大了 RENDER_SCALE 倍，pointer.worldX/Y 不会自动按摄像机换算，要自己转成世界坐标
     const wp = this.scene.cameras.main.getWorldPoint(p.x, p.y);
     return { mx, my, aim: Math.atan2(wp.y - this.y, wp.x - this.x), attack: p.leftButtonDown() && p.isDown,
-      dodge: this.dodgeQueued, secondary: this.secondaryQueued };
+      dodge: this.dodgeQueued, secondary: this.secondaryQueued, lantern: this.lanternQueued };
+  }
+
+  /** 子弹时间里主角速度的补偿倍率（物理世界变慢了多少倍，主角就快多少倍） */
+  get timeComp() { return this.scene.timeComp || 1; }
+
+  /**
+   * 武器带着主角冲刺：dur 秒内朝 angle 冲 dist 像素，期间无敌、不读移动输入，武器照常 update。
+   * 长剑突刺用；冲刺结束时调 onEnd。
+   */
+  lunge(angle, dist, dur, onEnd) {
+    this.lungeT = dur;
+    this.lungeVx = (Math.cos(angle) * dist) / dur;
+    this.lungeVy = (Math.sin(angle) * dist) / dur;
+    this.lungeEnd = onEnd;
+    this.dodgeInv = Math.max(this.dodgeInv, dur + 0.08);
+    this.perfectUsed = false;
+    this.kbT = 0;
+    this.faceDirX = Math.cos(angle); this.faceDirY = Math.sin(angle);
+    if (Math.abs(this.faceDirX) > 0.01) this.faceX = Math.sign(this.faceDirX);
+    this.view.squash(1.3, 0.75, 120);
+    this.dust(4);
   }
 
   update(dt) {
@@ -146,6 +178,8 @@ export class Player {
     const spd = cells(run.moveSpeed()) * this.moveMult;
     if (input.switchWeapon) run.cycleWeapon(1);
     this.secondaryQueued = !!input.secondary;
+    if (input.lantern) this.scene.lantern?.trigger();
+    this.lanternQueued = false;
     if (!this.aimLocked) this.aim = input.aim;
     this.inv -= dt;
     this.dodgeInv -= dt;
@@ -157,8 +191,15 @@ export class Player {
     }
     this.dodgeQueued = false;
     if (this.dodgeT > 0) { this.updateDodge(dt); return; }
-    if (this.kbT > 0) { this.kbT -= dt; this.body.body.setVelocity(this.kbVx, this.kbVy); }
-    else this.body.body.setVelocity(mx * spd, my * spd);
+    const tc = this.timeComp;
+    if (this.lungeT > 0) {
+      this.lungeT -= dt;
+      this.body.body.setVelocity(this.lungeVx * tc, this.lungeVy * tc);
+      this.ghostT -= dt;
+      if (this.ghostT <= 0) { this.ghost(); this.ghostT = 0.03; }
+      if (this.lungeT <= 0) { this.body.body.setVelocity(0, 0); this.lungeEnd?.(); this.lungeEnd = null; }
+    } else if (this.kbT > 0) { this.kbT -= dt; this.body.body.setVelocity(this.kbVx * tc, this.kbVy * tc); }
+    else this.body.body.setVelocity(mx * spd * tc, my * spd * tc);
 
     // 攻击：左键按住就连续出手，但进场景时那次「按着不放」（上一屏点按钮的那一下）不算，要先松开一次
     const down = input.attack;
@@ -201,6 +242,7 @@ export class Player {
     this.dodgeT = D.dur;
     this.dodgeInv = D.iframe;
     this.dodgeCd = D.cd;
+    this.perfectUsed = false;
     const v = cells(D.dist) / D.dur;
     this.dodgeVx = dx * v;
     this.dodgeVy = dy * v;
@@ -219,7 +261,7 @@ export class Player {
   updateDodge(dt) {
     const D = CONFIG.dodge;
     this.dodgeT -= dt;
-    this.body.body.setVelocity(this.dodgeVx, this.dodgeVy);
+    this.body.body.setVelocity(this.dodgeVx * this.timeComp, this.dodgeVy * this.timeComp);
     const k = Phaser.Math.Clamp(1 - this.dodgeT / D.dur, 0, 1);
     if (rollAnim(this.view.baseKey)) {
       // 有翻滚帧（美术 v4）：收身 → 滚 A → 滚 B → 落地，按翻滚进度切帧，身体不再整体转圈
@@ -314,6 +356,8 @@ export class Player {
    * @param {number} [srcY]
    */
   hurt(amount, srcX, srcY) {
+    // 翻滚 / 突刺的无敌帧里本该挨这一下：完美翻滚（每次翻滚只算一次）
+    if (!this.dead && this.dodgeInv > 0 && amount > 0 && !this.perfectUsed) { this.perfectUsed = true; this.scene.onPerfectDodge?.(); }
     if (this.dead || this.inv > 0 || this.dodgeInv > 0 || amount <= 0) return false;
     if (run.god) { damageNumber(this.scene, this.x, this.y - 40, 0, { color: '#9be29b' }); this.inv = CONFIG.base.iframe; return false; }
     run.damage(amount);

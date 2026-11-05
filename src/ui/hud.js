@@ -3,6 +3,7 @@
 //   左上：血条 + 「80/100」；右上：房间编号、南瓜数；上方正中：Boss 血条（只在 Boss 房，盖在出口门上）。
 //   左下：两个武器格（美术文档第四节），压在下边栅栏上，只盖住可活动范围左下角约 0.3 格。
 // 动效：血条低于 30% 闪烁、受伤抖一下；南瓜图标弹一下；当前武器格放大高亮、强化版金边；斧头扔出去格子变灰；Boss 狂暴变色。
+// 大改造第一期：武器格上叠特技冷却的扇形；武器格右边是灯笼大招的灯火圈（满了发光、写 Q）；Boss 血条下面的名字跟着 BOSS_INFO 换。
 import { CONFIG, GAME_W } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { EV, listen } from '../core/events.js';
@@ -79,6 +80,7 @@ export function createHud(scene) {
   const bossInner = { x: 480 - bossW / 2 + BOSS_IN.x0 * bossW, y: bossY + BOSS_IN.y0 * bossH, w: (BOSS_IN.x1 - BOSS_IN.x0) * bossW, h: (BOSS_IN.y1 - BOSS_IN.y0) * bossH };
   const bossFill = add(scene.add.graphics()).setDepth(D + 1);
   const bossName = add(text(scene, 480, bossY + bossH + 4, 'THE PUMPKIN KING', 13, COLORS.gold)).setVisible(false);
+  listen(scene, EV.BOSS_INFO, (e) => bossName.setText(e.name));
   const boss = { on: false, target: 1, shown: 1, trail: 1, enraged: false };
   if (run.roomInfo.boss) showBoss();
 
@@ -89,6 +91,42 @@ export function createHud(scene) {
   }
 
   const grayed = {};
+
+  // ---------- 特技冷却（武器格上的暗色扇形）、灯笼灯火圈 ----------
+  const cdG = add(scene.add.graphics()).setDepth(D + 2);
+  const LX = 34 + run.weapons.length * 54 + 14, LY = 610;
+  const lanGlow = add(scene.add.circle(LX, LY, 26, 0xffd36b, 0)).setDepth(D);
+  const lanG = add(scene.add.graphics()).setDepth(D + 1);
+  const lanKey = add(text(scene, LX, LY + 1, 'Q', 15, COLORS.dim)).setDepth(D + 2);
+  if (scene.touchInput) lanKey.setText('');
+  function drawSpecials() {
+    cdG.clear();
+    const ws = scene.ctx?.player?.weapons || [];
+    slots.forEach((s, i) => {
+      const w = ws[i];
+      if (!w || !(w.scd > 0) || !w.scdMax) return;
+      const k = Math.min(1, w.scd / w.scdMax), r = i === run.activeSlot ? 27 : 22;
+      cdG.fillStyle(0x000000, 0.55).slice(s.x, s.y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2, false).fillPath();
+    });
+  }
+  function drawLantern() {
+    const max = CONFIG.lantern.max, k = Math.min(1, run.lantern / max), full = k >= 1;
+    lanG.clear();
+    lanG.fillStyle(0x1d140f, 0.9).fillCircle(LX, LY, 19);
+    // 里面的火：按灯火多少从下往上涨（画成一组横条，圆内裁切）
+    const h = 34 * k;
+    for (let y = LY + 17; y > LY + 17 - h; y -= 2) {
+      const dy = y - LY, half = Math.sqrt(Math.max(0, 17 * 17 - dy * dy));
+      lanG.fillStyle(full ? 0xffd36b : 0xff9a2e, full ? 1 : 0.85).fillRect(LX - half, y - 2, half * 2, 2);
+    }
+    lanG.lineStyle(3, full ? 0xfff0b0 : 0x8a5a32, 1).strokeCircle(LX, LY, 20);
+    if (!full) lanG.lineStyle(3, 0xffb35a, 0.9).beginPath().arc(LX, LY, 23, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
+    lanKey.setColor(full ? '#1a1020' : COLORS.dim);
+    lanGlow.setFillStyle(0xffd36b, full ? 0.25 + 0.2 * Math.sin(scene.time.now / 160) : 0);
+  }
+  listen(scene, EV.LANTERN_CHANGED, (e) => {
+    if (e.justFull) scene.tweens.add({ targets: [lanKey, lanGlow], scale: { from: 1.6, to: 1 }, duration: 300, ease: 'Back.Out' });
+  });
 
   // ---------- 绘制 ----------
   function drawHp() {
@@ -169,6 +207,8 @@ export function createHud(scene) {
     hpShown += (goal - hpShown) * Math.min(1, dt * 12);
     if (Math.abs(goal - hpShown) < 0.002) hpShown = goal;
     drawHp();
+    drawSpecials();
+    drawLantern();
     clock?.draw();
     if (boss.on) {
       boss.shown += (boss.target - boss.shown) * Math.min(1, dt * 14);

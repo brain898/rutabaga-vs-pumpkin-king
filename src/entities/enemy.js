@@ -84,9 +84,9 @@ export class Enemy {
   /** 减速倍率（被法杖打中、在干草雾里、被定身时 < 1），午夜狂暴时再乘加速 */
   get clockBuff() { return this.type === 'king' ? null : CONFIG.midnight.stages[this.stage - 1]; }
   get enraged() { return this.stage === CONFIG.midnight.stages.length; }
-  get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.clockBuff?.spd ?? 1); }
-  /** 冷却递减速率：切档立即影响剩余冷却，包括出生时的随机冷却 */
-  get cdRate() { return 1 / (this.clockBuff?.cd ?? 1); }
+  get slowFactor() { return (this.slowT > 0 ? this.slowF : 1) * (this.clockBuff?.spd ?? 1) * (this.affixSpd ?? 1); }
+  /** 冷却递减速率：切档立即影响剩余冷却，包括出生时的随机冷却；迅捷词缀再快一些 */
+  get cdRate() { return (this.affixCd ?? 1) / (this.clockBuff?.cd ?? 1); }
   /** 怪物弹速倍率，南瓜王和缺省档位保持 1 */
   get projSpd() { return this.clockBuff?.pspd ?? 1; }
 
@@ -128,7 +128,7 @@ export class Enemy {
   }
   /** 以 speed（格/秒）朝 angle 方向走；特殊移动可指定时钟倍率，仍保留所有减速 */
   moveAngle(angle, speed, clockSpeed = this.clockBuff?.spd ?? 1) {
-    const v = cells(speed) * (this.slowT > 0 ? this.slowF : 1) * clockSpeed;
+    const v = cells(speed) * (this.slowT > 0 ? this.slowF : 1) * clockSpeed * (this.affixSpd ?? 1);
     this.body.body.setVelocity(Math.cos(angle) * v, Math.sin(angle) * v);
     this.faceX = Math.cos(angle);
   }
@@ -215,9 +215,10 @@ export class Enemy {
     this.numAt = now;
     damageNumber(this.scene, this.x, this.y - this.radius - 20 - this.numStack * HF.numberStep, amount, { crit: o.crit });
     if (o.kb > 0 && o.angle != null && this.knockbackable !== false) {
+      const kb = o.kb * (this.kbMul ?? 1);
       this.kbT = KB_TIME;
-      this.kbVx = (Math.cos(o.angle) * cells(o.kb)) / KB_TIME;
-      this.kbVy = (Math.sin(o.angle) * cells(o.kb)) / KB_TIME;
+      this.kbVx = (Math.cos(o.angle) * cells(kb)) / KB_TIME;
+      this.kbVy = (Math.sin(o.angle) * cells(kb)) / KB_TIME;
       this.onKnockback();
     }
     if (o.slow) this.applySlow(o.slow.pct, o.slow.dur); // 被减速染蓝紫色
@@ -257,6 +258,8 @@ export class Enemy {
   destroy() {
     this.alive = false;
     this.hittable = false;
+    this.aura?.destroy();
+    this.nameTag?.destroy();
     this.onDestroy();
     this.view.destroy();
     if (this.hpBar) this.hpBar.destroy();

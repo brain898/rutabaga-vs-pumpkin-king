@@ -1,10 +1,12 @@
 // 斧头：左键慢重近战，右键回旋投掷。去程穿透敌人，满射程或撞墙/障碍立即回头。
 // 回程以投掷速度追踪主角当前位置，穿透障碍；每个目标去程、回程各最多命中一次。
 // 飞行期间左右键不能用、武器栏置灰；切武器后仍会回旋接住，离开房间清掉飞斧。
+// 大改造第一期：右键投掷就是斧头的特技（冷却跟攻击间隔走）。
+// 雕刻 a「Ricochet」：去程打中怪后弹向附近另一只，最多 2 次；雕刻 b「Cleaver」：近战命中让怪眩晕一小会儿。
 import { CONFIG, cells } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
-import { meleeArc, hitTarget } from '../core/combat.js';
+import { meleeArc, hitTarget, stun, nearestEnemies } from '../core/combat.js';
 import { REST_POSE } from '../entities/player.js';
 import { spawnShot, slashFx, trailEmitter, ENH_TINT } from './common.js';
 
@@ -17,6 +19,7 @@ class Axe {
     this.ctx = ctx;
     this.id = 'axe';
     this.enh = o.enh;
+    this.carve = o.carve;
     this.slot = o.slot;
     this.texture = `weapon_axe${o.enh ? '_plus' : ''}`;
     this.cd = 0;
@@ -60,6 +63,7 @@ class Axe {
     const reach = cells(cfg.range) + p.radius;
     meleeArc(this.ctx, p.x, p.y, aim, reach, cfg.arc, p.radius, (t, a) => {
       hitTarget(t, cfg.dmg, { enh: this.enh, angle: a, kb: cfg.kb, weapon: 'axe' });
+      if (this.carve === 'b' && t.isEnemy) stun(t, CONFIG.carveFx.cleaver.stun);
     });
     slashFx(this.ctx, aim, reach, cfg.arc, this.enh, 'fx_slash_axe');
     p.view.nudge(Math.cos(aim) * 6, Math.sin(aim) * 4, 180);
@@ -130,11 +134,22 @@ class Axe {
         chasePlayer();
       }
     };
+    let bounces = this.carve === 'a' ? CONFIG.carveFx.ricochet.bounces : 0;
     const hit = (t) => {
       if (!s.active || !t?.hittable || hitSet.has(t)) return;
       hitSet.add(t);
       const angle = Math.atan2(s.body.velocity.y, s.body.velocity.x);
       hitTarget(t, cfg.tdmg, { enh, angle, kb: cfg.kb, weapon: 'axe' });
+      // Ricochet：去程打中一只后，弹向附近还没打过的另一只（重新算射程）
+      if (this.state === 'flying' && bounces > 0 && t.isEnemy) {
+        const nxt = nearestEnemies(this.ctx, s.x, s.y, cells(CONFIG.carveFx.ricochet.range), 1, hitSet)[0];
+        if (nxt) {
+          bounces--;
+          const a = Math.atan2(nxt.y - s.y, nxt.x - s.x);
+          s.body.setVelocity(Math.cos(a) * cells(cfg.tspd), Math.sin(a) * cells(cfg.tspd));
+          s.travelled = 0;
+        }
+      }
     };
     s.onHitEnemy = hit;
     s.onHitBreakable = (t) => { hit(t); turnBack(); };

@@ -13,6 +13,7 @@ import { setupObstacleFx } from './obstacle-fx.js';
 import { softGlow, groundShadow, scatterDecals, setupNight } from './scenery.js';
 import { BREAKABLE_DROPS } from '../config/room.js';
 import { touchMode } from '../ui/touch.js';
+import { setupInteract, setupRest, setupShop, setupRescue, spawnLoreStone } from './specials.js';
 
 /** 三面墙，门按这个顺序分配 */
 const WALLS = ['top', 'left', 'right'];
@@ -223,16 +224,17 @@ export function buildRoom(scene, info) {
     d.badge?.light();
   }
 
-  // ---------- 宝箱房、老虎机房 ----------
+  // ---------- 宝箱房、老虎机房、篝火、商店、救援 ----------
+  const interact = setupInteract(scene);
   const special = info.type === 'treasure' ? setupTreasure(scene, bounds)
     : info.type === 'slots' ? setupSlots(scene, ctx)
+    : info.type === 'rest' ? setupRest(scene, interact)
+    : info.type === 'shop' ? setupShop(scene, interact)
+    : info.type === 'rescue' ? setupRescue(scene)
     : info.type === 'secret' ? setupArmory(scene, ctx, bounds) : null;
 
   // ---------- 教学提示（每局第一间） ----------
   if (info.layout === 'tutorial' && info.level === 1) floorHints(scene);
-
-  // ---------- 进入新一关时的关卡名 ----------
-  if (info.depth === 0 && info.levelName && info.type !== 'secret') showLevelBanner(scene, info);
 
   const entryPos = R.entries[entry] || R.entries.bottom;
 
@@ -266,6 +268,15 @@ export function buildRoom(scene, info) {
 
     /** 第 i 扇门通向哪、在哪面墙 */
     door(i) { return doors[i]; },
+    /** 门开了没有 */
+    get isOpen() { return gateOpen; },
+
+    /** 清场后冒出一块刻字石（第 idx 段刻字），读的时候调 onRead */
+    spawnLore(idx, onRead) {
+      const p = ctx.player;
+      const pos = this.spawnPoint({ x: p.x, y: p.y }, cells(2));
+      spawnLoreStone(scene, interact, pos, onRead);
+    },
 
     spawnPoint(from, minDist) {
       const rects = blockers();
@@ -284,6 +295,7 @@ export function buildRoom(scene, info) {
       pickups.update(dt);
       fx.update(dt);
       special?.update(dt);
+      if (interact.size) interact.update();
       night.update(dt);
     },
   };
@@ -295,6 +307,8 @@ function pickTemplate(info) {
   const T = CONFIG.templates;
   if (info.layout && T[info.layout]) return (lastTemplate = info.layout, T[info.layout]);
   if (!info.fight) return T.calm;
+  // 救援房中间放笼子，守门首领体型大：都只在四个角摆东西
+  if (info.type === 'rescue' || info.type === 'guard') return T.open;
   const s = info.spawns || {}, n = Object.values(s).reduce((a, b) => a + b, 0);
   const want = new Set();
   if (s.zomb) want.add('zomb');
@@ -557,26 +571,8 @@ function floorHints(scene) {
   }).setOrigin(0.5).setDepth(DEPTH.ground + 3).setAlpha(0.8);
   mk(GAME_W / 2, cells(5.75), 'Smack a pumpkin bomb when monsters are near it', 13, '#ff9a2e');
   mk(GAME_W / 2, cells(6.5), touchMode.enabled ? 'Left stick: move   ·   Right stick: aim / attack   ·   Tap Roll to dodge' : 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
-  mk(GAME_W / 2, cells(7.1), '30 seconds per fight. Foes grow stronger each hour. Clear early for pumpkins!', 13, '#bfae98');
+  mk(GAME_W / 2, cells(7.1), touchMode.enabled ? 'Skill: weapon special   ·   Lantern: light burst when full   ·   Roll through attacks for PERFECT'
+    : 'Right click: weapon special   ·   Q: lantern burst when full   ·   Roll through an attack: PERFECT   ·   Tab: map', 13, '#bfae98');
 }
 
 export { softGlow };
-
-/** 屏幕中间短暂显示关卡名（每关第 1 间） */
-function showLevelBanner(scene, info) {
-  const hold = CONFIG.room.levelBanner.hold;
-  const font = 'Trebuchet MS, Verdana, sans-serif';
-  const mk = (y, str, size, color, stroke) => scene.add.text(GAME_W / 2, y, str, {
-    fontFamily: font, fontSize: size + 'px', fontStyle: 'bold', color, stroke: '#1a1020', strokeThickness: stroke, resolution: RENDER_SCALE,
-  }).setOrigin(0.5).setDepth(DEPTH.hud + 500).setAlpha(0);
-  const sub = mk(GAME_H / 2 - 54, `LEVEL ${info.level}`, 22, '#ff9a2e', 5);
-  const name = mk(GAME_H / 2 - 12, info.levelName, 44, '#f3e9dc', 8);
-  const bar = scene.add.rectangle(GAME_W / 2, GAME_H / 2 - 24, GAME_W, 130, 0x120c10, 0).setDepth(DEPTH.hud + 499);
-  scene.tweens.add({ targets: bar, fillAlpha: 0.55, duration: 350 });
-  scene.tweens.add({ targets: [sub, name], alpha: 1, duration: 350 });
-  name.y += 10; scene.tweens.add({ targets: name, y: name.y - 10, duration: 450, ease: 'Cubic.Out' });
-  scene.time.delayedCall(350 + hold * 1000, () => {
-    scene.tweens.add({ targets: [sub, name], alpha: 0, duration: 500 });
-    scene.tweens.add({ targets: bar, fillAlpha: 0, duration: 500, onComplete: () => { sub.destroy(); name.destroy(); bar.destroy(); } });
-  });
-}

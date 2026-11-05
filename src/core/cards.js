@@ -3,18 +3,19 @@
 import { CONFIG } from '../config/index.js';
 import { run } from './run-state.js';
 
-/** 当前卡池 */
-function cardPool() {
-  const stats = CONFIG.cards.filter((c) => c.w > 0);
+/** 当前卡池。perksOnly：只要行为卡（挑战房奖励），行为卡拿光了再退回全部 */
+function cardPool(perksOnly = false) {
+  const stats = perksOnly ? [] : CONFIG.cards.filter((c) => c.w > 0);
   const perks = Object.entries(CONFIG.perks || {})
     .filter(([id, p]) => p.w > 0 && !run.perks[id])
     .map(([id, p]) => ({ perk: id, w: p.w }));
+  if (perksOnly && !perks.length) return cardPool(false);
   return [...stats, ...perks];
 }
 
 /** 抽 n 张（默认 3 张），返回卡牌对象数组 { stat, val, w } 或 { perk, w } */
-export function rollOffer(n = 3) {
-  const pool = cardPool();
+export function rollOffer(n = 3, perksOnly = false) {
+  const pool = cardPool(perksOnly);
   let avail = pool.slice();
   const out = [];
   for (let k = 0; k < n; k++) {
@@ -41,8 +42,8 @@ export function isRare(card) {
 /** 卡面文字，例如 { title: 'Vitality', line: '+20% Max HP', icon } */
 export function cardText(card) {
   if (card.perk) {
-    const p = CONFIG.perks[card.perk];
-    return { title: p.label, line: p.desc, icon: p.icon, perk: true };
+    const p = CONFIG.perks[card.perk], fam = CONFIG.families[p.family];
+    return { title: p.label, line: p.desc, icon: p.icon, perk: true, family: fam ? { ...fam, id: p.family, have: run.familyCount(p.family) } : null };
   }
   const s = CONFIG.cardStats[card.stat];
   return { title: s.label, line: `+${card.val}% ${s.desc}`, icon: s.icon };

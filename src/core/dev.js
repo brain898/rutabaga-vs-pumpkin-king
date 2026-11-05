@@ -111,6 +111,7 @@ export function installDev(game) {
     goto(type, level = run.level) {
       const depth = type === 'guard' || type === 'boss' ? CONFIG.levels[level - 1].length - 1 : Math.max(1, run.node.depth);
       run.enterNode(makeNode(level, depth, type), 'bottom');
+      for (const s of game.scene.getScenes(true)) if (!['Room', 'AssetWarmup'].includes(s.scene.key)) game.scene.stop(s.scene.key);
       roomScene()?.scene.start('Room');
       return run.node;
     },

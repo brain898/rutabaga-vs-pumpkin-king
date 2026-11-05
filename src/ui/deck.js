@@ -1,15 +1,15 @@
 // 隐藏房间（?secret=1）的卡牌祭坛：一屏摆出全部卡牌，随便拿。叠在房间上面（RoomScene.openOverlay('deck')）。
 //   左键：加一张（数值卡可以叠，行为卡再点一次就去掉）；右键：去掉一张；Clear all 全部清空；Done / Enter / Esc 关掉。
-// 上两排是数值卡（低档、高档各一排），下一排是行为卡。卡面画法和三选一共用 reward.js 的 cardFace。
+// 上两排是数值卡（低档、高档各一排），下两排是行为卡。卡面画法和三选一共用 reward.js 的 cardFace。
 import { CONFIG } from '../config/index.js';
 import { run } from '../core/run-state.js';
 import { cardFace } from './reward.js';
 import { text, button, COLORS } from './style.js';
 import { touchMode } from './touch.js';
 
-const CARD_W = 104;
-const ROW_YS = [180, 338, 496];
-const GAP_X = 124;
+const CARD_W = 84;
+const ROW_YS = [150, 272, 394, 516];
+const GAP_X = 112;
 
 /** 同一张卡（数值卡按 stat + val，行为卡按 id） */
 const same = (a, b) => (a.perk ? a.perk === b.perk : !b.perk && a.stat === b.stat && a.val === b.val);
@@ -29,7 +29,9 @@ export function buildDeck(scene, { onContinue }) {
   const low = [], high = [];
   for (const c of stats) (low.some((l) => l.stat === c.stat) ? high : low).push({ stat: c.stat, val: c.val, w: 0 });
   const perks = Object.keys(CONFIG.perks || {}).map((id) => ({ perk: id, w: 0 }));
-  const rows = [low, high, perks];
+  // 行为卡多了（大改造第一期 14 张），分两排
+  const half = Math.ceil(perks.length / 2);
+  const rows = [low, high, perks.slice(0, half), perks.slice(half)];
 
   const objs = [];
   rows.forEach((row, r) => {

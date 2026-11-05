@@ -96,7 +96,7 @@ export function setupPickups(scene) {
     const r = () => Phaser.Math.Between(-10, 10);
     // 精英房南瓜掉率翻倍（超过 100% 的部分再多掉一个）
     const pc = CONFIG.drops.pumpkin * (run.node?.elite ? CONFIG.route.elitePumpkinMul : 1);
-    const n = Math.floor(pc / 100) + (Math.random() * 100 < pc % 100 ? 1 : 0);
+    const n = Math.floor(pc / 100) + (Math.random() * 100 < pc % 100 ? 1 : 0) + (e.enemy?.extraPumpkins || 0);
     for (let k = 0; k < n; k++) spawn('pumpkin', e.x - 20 + r() + k * 18, e.y + 6 + r() / 2, e.x, e.y);
     if (Math.random() * 100 < CONFIG.drops.heart) spawn('heart', e.x + 22 + r(), e.y + 8 + r() / 2, e.x, e.y);
   });

@@ -1,5 +1,6 @@
 // 武器共用小工具：弹道生成、挥砍弧光、合成音效（挂在 PLAYER_ATTACK 上）。
 import { bus, EV } from '../core/events.js';
+import { CONFIG } from '../config/index.js';
 import { imageInfo, tex } from '../core/assets.js';
 import { play, sample, tone, noise, rnd } from '../core/sfx-kit.js';
 import { playFx } from '../core/fx-anim.js';
@@ -38,6 +39,41 @@ export function spawnShot(ctx, o) {
 
 /** 强化版（enh）的特效色调：橙色烛火 */
 export const ENH_TINT = 0xffa040;
+
+/**
+ * 武器特技的冷却（大改造第一期）：每把武器实例一个 scd（秒），进新房间重建实例时清零。
+ * 武器 update 里调 specialReady(this, input)，返回 true 就放特技；放完调 specialUsed(this) 记冷却。
+ * HUD 读 weapon.scd / weapon.scdMax 画冷却扇形。
+ */
+export function specialReady(w, input, dt) {
+  w.scd = Math.max(0, (w.scd || 0) - dt);
+  return !!input.secondary && w.scd <= 0;
+}
+export function specialUsed(w, cd = CONFIG.specials[w.id]?.cd ?? 0) {
+  w.scd = cd;
+  w.scdMax = cd;
+  bus.emit(EV.SPECIAL_USED, { slot: w.slot, weapon: w.id, cd });
+}
+
+/** 扩散的冲击环（震地、咒环、灯笼大招共用） */
+export function ringFx(scene, x, y, r, color, { width = 5, duration = 320, from = 0.15, depth } = {}) {
+  const ring = scene.add.circle(x, y, r * from).setStrokeStyle(width, color, 1).setDepth(depth ?? y + 2);
+  scene.tweens.add({ targets: ring, radius: r, alpha: 0, duration, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+  return ring;
+}
+
+/** 两点之间一道折线电弧（咒链雕刻），很快淡出 */
+export function zapFx(scene, x1, y1, x2, y2, color = 0xc88aff) {
+  const g = scene.add.graphics().setDepth(Math.max(y1, y2) + 60);
+  g.lineStyle(3, color, 1).beginPath().moveTo(x1, y1);
+  const n = 5;
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    g.lineTo(x1 + (x2 - x1) * k + (Math.random() - 0.5) * 16, y1 + (y2 - y1) * k + (Math.random() - 0.5) * 16);
+  }
+  g.lineTo(x2, y2).strokePath();
+  scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+}
 
 /**
  * 近战挥砍拖尾（美术 v4 的帧动画，图统一画成凸面朝右，按攻击方向旋转，朝左时上下镜像，和旧月牙的处理一致）。

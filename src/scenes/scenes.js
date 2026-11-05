@@ -6,8 +6,9 @@ import { loadManifestAndAssets, queueManifestAssets, registerAnims } from '../co
 import { DEV } from '../core/dev.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
 import { music } from '../core/music.js';
-import { buildTitle, buildIntro, introSeen, buildReward, buildDeck, buildGameOver, buildVictory } from '../ui/index.js';
-import { makeNode, totalRooms } from '../core/route.js';
+import { buildTitle, buildIntro, introSeen, buildReward, buildDeck, buildGameOver, buildVictory, buildCellar, buildDialogue, buildChapter, buildMap, buildChoice } from '../ui/index.js';
+import { totalRooms } from '../core/route.js';
+import { save } from '../core/save.js';
 import { CONFIG } from '../config/index.js';
 
 /** 开新的一局。调试：?level=2 从第 2 关开始，?boss=1 直接进 Boss 房，?secret=1 从隐藏房间开始 */
@@ -18,11 +19,21 @@ export function startRun(scene) {
   }
   run.reset();
   if (DEV.secret) run.startAtSecret();
-  else if (DEV.boss) run.node = makeNode(CONFIG.levels.length, CONFIG.levels.at(-1).length - 1, 'boss');
+  else if (DEV.boss) run.startAtBoss();
   else if (DEV.level > 1) run.startAtLevel(DEV.level);
   run.god = DEV.god;
+  save.startRun();
   bus.emit(EV.RUN_START, {});
   scene.scene.start('Room');
+}
+
+/** 一局结束（死亡或通关）时把灯火存进存档，只结算一次 */
+function settleRun() {
+  if (run.settled) return run.settledEmbers;
+  run.settled = true;
+  run.settledEmbers = run.embersEarned();
+  save.addEmbers(run.settledEmbers);
+  return run.settledEmbers;
 }
 
 export class BootScene extends Phaser.Scene {
@@ -97,12 +108,37 @@ export class TitleScene extends Phaser.Scene {
     setupCamera(this);
     music.stop();
     // 第一次玩先放开场故事；看过就直接开局。STORY 按钮随时重看
+    // 第一次玩：START → 开场故事 → 直接开局；之后：START → 地窖营地 → 出发
     buildTitle(this, {
-      onStart: () => (introSeen() ? startRun(this) : this.scene.start('Intro')),
+      onStart: () => (!introSeen() ? this.scene.start('Intro') : save.data.runs > 0 ? this.scene.start('Cellar') : startRun(this)),
       onStory: () => this.scene.start('Intro'),
     });
   }
 }
+
+/** 地窖营地：两局之间买升级、看伙伴、开午夜模式 */
+export class CellarScene extends Phaser.Scene {
+  constructor() { super('Cellar'); }
+  create() {
+    setupCamera(this);
+    music.stop();
+    buildCellar(this, { onStart: () => startRun(this), onTitle: () => this.scene.start('Title') });
+  }
+}
+
+/** 叠在房间上面的界面：创建时调 build(scene, data)，界面自己在结束时调 data.onDone(result) */
+class OverlayScene extends Phaser.Scene {
+  constructor(key, build) { super(key); this.build = build; }
+  create(data = {}) {
+    setupCamera(this);
+    this.build(this, data);
+  }
+  update(time, delta) { music.tick(Math.min(0.05, delta / 1000), null); }
+}
+export class DialogueScene extends OverlayScene { constructor() { super('Dialogue', buildDialogue); } }
+export class ChapterScene extends OverlayScene { constructor() { super('Chapter', buildChapter); } }
+export class MapScene extends OverlayScene { constructor() { super('Map', buildMap); } }
+export class ChoiceScene extends OverlayScene { constructor() { super('Choice', buildChoice); } }
 
 /** 开场故事（分镜 + 旁白），放完或跳过后开新的一局 */
 export class IntroScene extends Phaser.Scene {
@@ -135,9 +171,10 @@ export class GameOverScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
+    const embers = settleRun();
     buildGameOver(this, {
-      stats: { room: run.roomIndex + 1, total: totalRooms(), level: run.level, kills: run.stats.kills },
-      onBack: () => this.scene.start('Title'),
+      stats: { room: run.roomIndex + 1, total: totalRooms(), level: run.level, kills: run.stats.kills, embers },
+      onBack: () => this.scene.start('Cellar'),
       onRetry: () => startRun(this),
     });
   }
@@ -148,9 +185,14 @@ export class VictoryScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
+    if (!run.settled) save.win(run.stats.time);
+    const embers = settleRun();
+    // 三位伙伴都救出来过（存档里，不只是这一局）就是真结局
+    const allFriends = CONFIG.story.RESCUES.every((_, i) => save.hasRescued(i + 1));
     buildVictory(this, {
-      stats: { time: run.stats.time, kills: run.stats.kills, cards: run.cards.length, damage: run.stats.damageTaken },
-      onBack: () => this.scene.start('Title'),
+      stats: { time: run.stats.time, kills: run.stats.kills, rescued: save.data.rescued.length, embers },
+      ending: CONFIG.story.ENDINGS[allFriends ? 'true' : 'normal'],
+      onBack: () => this.scene.start('Cellar'),
       onRetry: () => startRun(this),
     });
   }

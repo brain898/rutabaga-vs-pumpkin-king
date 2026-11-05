@@ -6,7 +6,7 @@
  * @typedef {object} WeaponInput 每帧传给武器的输入
  * @property {number} aim 瞄准角度（弧度，指向鼠标）
  * @property {boolean} attack 左键是否按住（按住连发）
- * @property {boolean} secondary 右键这一帧是否刚按下（斧头投掷）
+ * @property {boolean} secondary 右键这一帧是否刚按下（武器特技；斧头是投掷）
  */
 /**
  * @typedef {object} WeaponInstance 一把装备中的武器（每个武器栏一个实例）
@@ -23,7 +23,7 @@
 /**
  * @typedef {object} WeaponDef 注册表里的武器定义
  * @property {string} id 和 config/weapons.js 的 key 一致
- * @property {(ctx: object, opts: { enh: boolean, slot: number, id: string }) => WeaponInstance} create
+ * @property {(ctx: object, opts: { enh: boolean, slot: number, id: string, carve: 'a'|'b'|null }) => WeaponInstance} create
  */
 /**
  * @typedef {object} EnemyDef 注册表里的怪物定义
@@ -50,13 +50,13 @@ export function hasEnemy(id) { return enemies.has(id); }
  * 创建武器实例。没注册的 id 用长剑的行为代替，但手上显示的仍是这把武器的图。
  * @returns {WeaponInstance}
  */
-export function createWeapon(ctx, id, enh, slot) {
+export function createWeapon(ctx, id, enh, slot, carve = null) {
   let def = weapons.get(id);
   if (!def) {
     warnOnce('weapon:' + id, `[registry] 武器 ${id} 还没实现，先用 ${FALLBACK_WEAPON} 的行为代替`);
     def = weapons.get(FALLBACK_WEAPON);
   }
-  return def.create(ctx, { enh, slot, id });
+  return def.create(ctx, { enh, slot, id, carve: enh ? carve || 'a' : null });
 }
 
 /** 刷一只怪。没注册的类型用僵尸代替（实现之后自动换成真的） */

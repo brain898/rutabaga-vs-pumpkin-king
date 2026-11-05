@@ -4,7 +4,8 @@ import { GAME_W, GAME_H, RENDER_SCALE } from './config/index.js';
 import './weapons/index.js';
 import './enemies/index.js';
 import './boss/index.js';
-import { BootScene, AssetWarmupScene, LoadRunScene, TitleScene, IntroScene, RewardScene, GameOverScene, VictoryScene } from './scenes/scenes.js';
+import { BootScene, AssetWarmupScene, LoadRunScene, TitleScene, IntroScene, RewardScene, GameOverScene, VictoryScene,
+  CellarScene, DialogueScene, ChapterScene, MapScene, ChoiceScene } from './scenes/scenes.js';
 import { RoomScene } from './scenes/RoomScene.js';
 import { PauseScene } from './scenes/PauseScene.js';
 import { DEV, installDev } from './core/dev.js';
@@ -22,7 +23,8 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { debug: DEV.debug } },
   input: { activePointers: 3, mouse: { preventDefaultWheel: true } },
-  scene: [BootScene, AssetWarmupScene, LoadRunScene, TitleScene, IntroScene, RoomScene, PauseScene, RewardScene, GameOverScene, VictoryScene],
+  scene: [BootScene, AssetWarmupScene, LoadRunScene, TitleScene, IntroScene, CellarScene, RoomScene, PauseScene, RewardScene,
+    DialogueScene, ChapterScene, MapScene, ChoiceScene, GameOverScene, VictoryScene],
 });
 
 installAudioUnlock();   // 第一次点击 / 按键时建 AudioContext（浏览器不许没交互就出声）

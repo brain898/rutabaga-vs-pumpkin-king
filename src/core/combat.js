@@ -8,9 +8,9 @@ import { CONFIG } from '../config/index.js';
 import { run } from './run-state.js';
 import { hitstop } from './fx.js';
 
-/** 掷一次伤害 */
-export function rollDamage(base, enh = false) {
-  const crit = Math.random() < run.critChance();
+/** 掷一次伤害。forceCrit：完美翻滚之后的必定暴击 */
+export function rollDamage(base, enh = false, forceCrit = false) {
+  const crit = forceCrit || Math.random() < run.critChance();
   return { amount: base * run.damageMult(enh) * (crit ? CONFIG.base.critMult : 1), crit };
 }
 
@@ -22,7 +22,9 @@ export function rollDamage(base, enh = false) {
  */
 export function hitTarget(target, base, opts = {}) {
   if (!target || !target.hittable) return null;
-  const r = rollDamage(base, opts.enh);
+  // Deep Roots（根系套装）：被减速、定身的怪多吃伤害
+  if (target.isEnemy && target.slowT > 0 && run.hasSet('root')) base *= 1 + CONFIG.families.root.dmg / 100;
+  const r = rollDamage(base, opts.enh, !!target.scene && run.critUntil > target.scene.time.now);
   target.takeHit(r.amount, { ...opts, crit: r.crit });
   if (target.isEnemy && target.scene && !opts.noStop) hitstop(target.scene, r.crit ? 0.06 : 0.035);
   return r;
@@ -61,6 +63,23 @@ export function meleeArc(ctx, ox, oy, angle, reachPx, arcDeg, selfRadius, onHit)
     const a = Math.atan2(dy, dx);
     if (dist - t.radius <= reachPx && (dist < t.radius + selfRadius || angDiff(a, angle) <= half)) onHit(t, a);
   }
+}
+
+/**
+ * 眩晕（特技、雕刻用）：普通怪定身 dur 秒；首领和 Boss 只减速一半、时间减半，免得被控死。
+ */
+export function stun(enemy, dur, tint = 0xfff0a0) {
+  if (!enemy?.alive || !enemy.applySlow) return;
+  if (enemy.type === 'king' || enemy.champion) enemy.applySlow(50, dur * 0.5, tint);
+  else enemy.applySlow(100, dur, tint);
+}
+
+/** 离 (x, y) 最近的 n 只活着、能打的怪（排除 except 里的），只算 range 像素以内 */
+export function nearestEnemies(ctx, x, y, range, n = 1, except = null) {
+  return ctx.enemies
+    .filter((e) => e.alive && e.hittable && !except?.has(e) && Math.hypot(e.x - x, e.y - y) - e.radius <= range)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+    .slice(0, n);
 }
 
 /** 圆形范围判定（大锤砸地、爆炸）：目标边缘进入半径就算 */
