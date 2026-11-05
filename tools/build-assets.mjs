@@ -117,6 +117,9 @@ const GROUNDS = [
   ...[1, 2, 3, 4].map((i) => ({ key: `intro_${i}`, files: [`../1012-开场动画/intro_${i}.png`], width: 1536, height: 1024 })),
   // 通关画面的结尾图（10/12）
   { key: 'ending_1', files: ['../1012-结束画面/ending_1.png'], width: 1536, height: 1024 },
+  // 第二期批次 3（11/05）：营地背景和章节字卡底图。chapter_3 是第 4 章方案里新插的 The Candle Mill，chapter_4 是顺延后的 Manor
+  { key: 'cellar_bg', files: ['../1105-改造美术/定稿/cellar_bg.png'], width: 1536, height: 1024 },
+  ...[1, 2, 3, 4].map((i) => ({ key: `chapter_${i}`, files: [`../1105-改造美术/定稿/chapter_${i}.png`], width: 1536, height: 1024 })),
 ];
 
 // 特效帧动画（美术 v4）：03-素材/1010-逐帧动画/特效/<key>_sheet.png，按格子切（正方形 2×2、横版 4×2），

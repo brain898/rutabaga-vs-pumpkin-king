@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-05T06:51:58.507Z",
+  "generated": "2026-11-05T07:05:22.645Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -629,6 +629,41 @@
       "w": 1536,
       "h": 1024,
       "source": "../1012-结束画面/ending_1.png"
+    },
+    "cellar_bg": {
+      "url": "assets/cellar_bg.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/cellar_bg.png"
+    },
+    "chapter_1": {
+      "url": "assets/chapter_1.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/chapter_1.png"
+    },
+    "chapter_2": {
+      "url": "assets/chapter_2.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/chapter_2.png"
+    },
+    "chapter_3": {
+      "url": "assets/chapter_3.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/chapter_3.png"
+    },
+    "chapter_4": {
+      "url": "assets/chapter_4.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/chapter_4.png"
     }
   },
   "anims": {

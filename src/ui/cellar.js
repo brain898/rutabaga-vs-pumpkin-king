@@ -12,13 +12,15 @@ import { touchHitArea } from './touch.js';
 const fmtTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
 export function buildCellar(scene, { onStart, onTitle }) {
-  // ---------- 底：压暗的标题图 + 中间一团炉火 ----------
-  const bgKey = tex(scene, 'title_bg', 'ground_level1');
+  // ---------- 底：地窖背景图（cellar_bg，第二期批次 3）轻压暗 + 火塘上一团火光；缺图时退回压暗的标题图 ----------
+  const own = imageInfo('cellar_bg');
+  const bgKey = tex(scene, 'cellar_bg', 'title_bg', 'ground_level1');
   const bg = scene.add.image(480, 320, bgKey);
   const bi = imageInfo(bgKey) || { w: 960, h: 640 };
-  bg.setScale(Math.max(960 / bi.w, 640 / bi.h)).setTint(0x4a3a40);
-  scene.add.rectangle(480, 320, 960, 640, 0x0c0808, 0.55);
-  const fire = softGlow(scene, 480, 330, 700, 0xff8a2e, 0.28);
+  bg.setScale(Math.max(960 / bi.w, 640 / bi.h)).setTint(own ? 0xb8a8a0 : 0x4a3a40);
+  scene.add.rectangle(480, 320, 960, 640, 0x0c0808, own ? 0.42 : 0.55);
+  // 火光叠在背景图的火塘上（原图 865,450 → 屏幕约 540,282）
+  const fire = own ? softGlow(scene, 540, 282, 520, 0xff8a2e, 0.26) : softGlow(scene, 480, 330, 700, 0xff8a2e, 0.28);
   scene.tweens.add({ targets: fire, alpha: 0.18, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
 
   text(scene, 480, 40, 'THE ROOT CELLAR', 38, COLORS.gold);

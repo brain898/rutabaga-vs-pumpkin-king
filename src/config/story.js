@@ -13,24 +13,24 @@ export const CAST = {
   king: { name: 'The Pumpkin King', portrait: 'boss_phase1', tint: null },
 };
 
-/** 章节开场字卡：每关第一间房之前放。image 用开场分镜当底图 */
+/** 章节开场字卡：每关第一间房之前放。image 是章节底图（第二期批次 3 的 chapter_1～4；Manor 用 chapter_4，chapter_3 留给第 4 章方案里插入的 The Candle Mill） */
 export const CHAPTERS = [
   {
-    numeral: 'I', title: 'The Rutabaga Field', image: 'intro_1',
+    numeral: 'I', title: 'The Rutabaga Field', image: 'chapter_1',
     lines: [
       'This is where the first lanterns grew.',
       "The Pumpkin King's harvesters still walk the rows,\nmaking sure nothing here ever glows again.",
     ],
   },
   {
-    numeral: 'II', title: 'The Pumpkin Patch', image: 'intro_2',
+    numeral: 'II', title: 'The Pumpkin Patch', image: 'chapter_2',
     lines: [
       'The pumpkins here grow fat on stolen light.',
       'Somewhere under the vines, a friend is still burning.',
     ],
   },
   {
-    numeral: 'III', title: "The Pumpkin King's Manor", image: 'intro_3',
+    numeral: 'III', title: "The Pumpkin King's Manor", image: 'chapter_4',
     lines: [
       'Every candle in the manor once belonged to someone else.',
       'At the top of the stairs, the King is waiting.',
