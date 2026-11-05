@@ -10,6 +10,7 @@ export const CAST = {
   wick: { name: 'Little Wick', portrait: 'wick', tint: null, scale: 0.72 },
   warden: { name: 'The Harvest Warden', portrait: 'warden', tint: null },
   hexmother: { name: 'The Hexmother', portrait: 'hexmother', tint: null },
+  waxmiller: { name: 'The Wax Miller', portrait: 'waxmiller', tint: null },
   king: { name: 'The Pumpkin King', portrait: 'boss_phase1', tint: null },
 };
 
@@ -30,7 +31,14 @@ export const CHAPTERS = [
     ],
   },
   {
-    numeral: 'III', title: "The Pumpkin King's Manor", image: 'chapter_4',
+    numeral: 'III', title: 'The Candle Mill', image: 'chapter_3',
+    lines: [
+      'Here the stolen light is boiled down into wax.',
+      'Every candle on these racks was somebody, once.',
+    ],
+  },
+  {
+    numeral: 'IV', title: "The Pumpkin King's Manor", image: 'chapter_4',
     lines: [
       'Every candle in the manor once belonged to someone else.',
       'At the top of the stairs, the King is waiting.',
@@ -80,6 +88,10 @@ export const BOSS_TALK = {
     ['swede', "You've had a hundred years of other people's light. Give it back."],
   ],
   3: [
+    ['waxmiller', 'Hold still, little light. You will melt down into a lovely taper.'],
+    ['swede', 'Every candle on those racks had a name. I came to read them out.'],
+  ],
+  4: [
     ['king', 'Well, well. A rutabaga. I thought I had swept the last of you into the compost.'],
     ['swede', "You took Halloween. I'm here for it."],
     ['king', 'Took it? They CHOSE me. Bigger. Brighter. Better. ...Or they did, once.'],
@@ -104,7 +116,11 @@ export const LORE = [
   'Written in pumpkin seeds: "The first pumpkin lantern was afraid of the dark too."',
   'Burned into the wood: "He got the biggest candle. Then he wanted all the candles."',
   'A note pinned with a thorn: "Every year he checks the fields for anything brighter than him."',
-  // 第 3 关
+  // 第 3 关（The Candle Mill，第二期批次 4 插入）
+  'Stamped on a wax seal: "One lantern, rendered. One candle, delivered to His Majesty."',
+  'Scratched inside a mould: "The wick remembers the flame it came from."',
+  'Written on a delivery ledger: "The King asked for more again. The fields are almost dark."',
+  // 第 4 关
   'A portrait, face scratched out: "His Majesty, the First Jack, in his first autumn."',
   'In gold leaf, cracked: "A king is only a lantern that is afraid of going out."',
   'Tiny letters, nearly gone: "If you are reading this, someone still remembers us."',

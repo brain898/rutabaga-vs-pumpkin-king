@@ -6,6 +6,10 @@ export const MONSTERS = {
   vamp: { name: 'Vampire', count: 2, hp: 100, spd: 2.6, dmg: 10, cd: 1, reach: 0.5, biteTime: 0.25, biteTol: 0.1 }, // biteTime 撕咬前摇（秒）、biteTol 咬中容差（格，测试机 6 像素）
   // wallStun：冲撞撞上石头、石墙、栅栏后眩晕多少秒；stunDmgMul：眩晕时受到的伤害倍率（改版 v3）【建议】
   zomb: { name: 'Zombie', count: 1, hp: 100, spd: 1.3, dmg: 15, cd: 2.5, trigger: 4, tele: 0.6, dash: 9, dashDur: 0.45, wallStun: 1.5, stunDmgMul: 1.5 },
+  // 第 4 章 The Candle Mill（第二期批次 4）：drip 蜡滴沿用僵尸的预警冲撞，冲撞停下时脚下留一摊蜡池（pool：持续 life 秒、半径 radius 格，
+  // 主角站在里面移速只剩 slow%）；moth 蜡烛蛾沿用吸血鬼的贴身撕咬，血少、更快，成群出现【建议】
+  drip: { name: 'Wax Drip', count: 1, hp: 90, spd: 1.2, dmg: 12, cd: 2.8, trigger: 4, tele: 0.6, dash: 8, dashDur: 0.45, wallStun: 1.5, stunDmgMul: 1.5, pool: { life: 4, radius: 0.9, slow: 55 } },
+  moth: { name: 'Candle Moth', count: 3, hp: 55, spd: 3.1, dmg: 7, cd: 1.1, reach: 0.4, biteTime: 0.22, biteTol: 0.1 },
   witch: { name: 'Witch', count: 1, hp: 100, spd: 1.8, dmg: 8, cd: 1.8, keep: 5, pspd: 5, band: 0.5, castRange: 11, range: 14, castTime: 0.2 }, // band 保持距离的容差带（格）、castRange 多近才扔、range 南瓜最远飞多少格、castTime 施法小动作
   skel: {
     name: 'Skeleton',
@@ -31,5 +35,7 @@ export const MONSTER_DISPLAY = {
   vamp: { texture: 'enemy_vampire', radius: 0.28, canvas: 1.5, burst: 0x8a1030 },
   zomb: { texture: 'enemy_zombie', radius: 0.35, canvas: 1.6, burst: 0x6bbf4a },
   witch: { texture: 'enemy_witch', radius: 0.28, canvas: 1.7, burst: 0x9a5cd0, shot: { texture: 'proj_hex', h: 0.7, r: 0.14 } },
+  drip: { texture: 'waxdrip', radius: 0.33, canvas: 1.4, burst: 0xffe08a },
+  moth: { texture: 'candlemoth', radius: 0.24, canvas: 1.3, burst: 0xc8a8e0 },
   skel: { texture: 'enemy_skeleton', radius: 0.3, canvas: 1.6, pileTexture: 'skeleton_pile', burst: 0xf0ead8, shot: { texture: 'proj_bone', w: 0.8, r: 0.16 } },
 };

@@ -87,6 +87,7 @@ export function genMap(level) {
     if (s) s.n.type = 'treasure';
   }
   for (const [type, n] of Object.entries(R.quota)) {
+    if (type === 'rescue' && !CONFIG.story.RESCUES[level - 1]) continue; // 这一关没有要救的伙伴（第四关庄园）
     const have = slots.filter((s) => s.n.type === type).length;
     for (let i = have; i < n; i++) place(type);
   }

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-05T07:05:22.645Z",
+  "generated": "2026-11-05T07:22:45.862Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -102,6 +102,30 @@
       "kind": "actor",
       "w": 384,
       "h": 384,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "waxmiller": {
+      "url": "assets/waxmiller.png",
+      "kind": "actor",
+      "w": 384,
+      "h": 384,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "waxdrip": {
+      "url": "assets/waxdrip.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
+      "originX": 0.5,
+      "originY": 0.97
+    },
+    "candlemoth": {
+      "url": "assets/candlemoth.png",
+      "kind": "actor",
+      "w": 256,
+      "h": 256,
       "originX": 0.5,
       "originY": 0.97
     },
@@ -588,6 +612,13 @@
       "h": 1024,
       "source": "ground_level3-three-sided-gates-v4.png"
     },
+    "ground_level4": {
+      "url": "assets/ground_level4.jpg",
+      "kind": "ground",
+      "w": 1536,
+      "h": 1024,
+      "source": "../1105-改造美术/定稿/ground_level4.png"
+    },
     "title_bg": {
       "url": "assets/title_bg.jpg",
       "kind": "ground",
@@ -743,6 +774,42 @@
       "frames": 8,
       "fps": 12,
       "idleFrame": 2,
+      "liftFrame": 0
+    },
+    "candlemoth_attack": {
+      "url": "assets/candlemoth_attack.png",
+      "base": "candlemoth",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "candlemoth_walk": {
+      "url": "assets/candlemoth_walk.png",
+      "base": "candlemoth",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "candlemoth_walk_side": {
+      "url": "assets/candlemoth_walk_side.png",
+      "base": "candlemoth",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
       "liftFrame": 0
     },
     "enemy_skeleton_attack": {
@@ -1130,6 +1197,78 @@
     "warden_walk_side": {
       "url": "assets/warden_walk_side.png",
       "base": "warden",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "waxdrip_attack": {
+      "url": "assets/waxdrip_attack.png",
+      "base": "waxdrip",
+      "kind": "attack",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "waxdrip_walk": {
+      "url": "assets/waxdrip_walk.png",
+      "base": "waxdrip",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "waxdrip_walk_side": {
+      "url": "assets/waxdrip_walk_side.png",
+      "base": "waxdrip",
+      "kind": "walk",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "waxmiller_attack": {
+      "url": "assets/waxmiller_attack.png",
+      "base": "waxmiller",
+      "kind": "attack",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "hands": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "waxmiller_walk": {
+      "url": "assets/waxmiller_walk.png",
+      "base": "waxmiller",
+      "kind": "walk",
+      "frameWidth": 384,
+      "frameHeight": 384,
+      "frames": 4,
+      "fps": 6,
+      "idleFrame": 1,
+      "liftFrame": 0
+    },
+    "waxmiller_walk_side": {
+      "url": "assets/waxmiller_walk_side.png",
+      "base": "waxmiller",
       "kind": "walk",
       "frameWidth": 384,
       "frameHeight": 384,

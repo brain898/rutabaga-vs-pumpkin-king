@@ -9,16 +9,17 @@ import { sfx } from '../core/sfx.js';
 import { deathBurst } from './common.js';
 
 export class Zombie extends Enemy {
-  constructor(scene, x, y, opts) {
-    const cfg = CONFIG.monsters.zomb, d = CONFIG.display.monsters.zomb;
-    super(scene, x, y, { ...opts, type: 'zomb', hp: cfg.hp, radius: d.radius, texture: d.texture, canvas: d.canvas });
+  // type：沿用这套行为的别的怪（蜡滴 drip）传自己的 id，数值和图按 id 取
+  constructor(scene, x, y, opts, type = 'zomb') {
+    const cfg = CONFIG.monsters[type], d = CONFIG.display.monsters[type];
+    super(scene, x, y, { ...opts, type, hp: cfg.hp, radius: d.radius, texture: d.texture, canvas: d.canvas });
     this.cd = 0.6 + Math.random() * 0.6; // 出生后先缓一下再冲（测试机同值）
     this.dir = 0;
     this.hitDone = false;
     this.warn = null;
   }
 
-  get cfg() { return CONFIG.monsters.zomb; }
+  get cfg() { return CONFIG.monsters[this.type]; }
 
   think(dt) {
     const c = this.cfg, p = this.player;

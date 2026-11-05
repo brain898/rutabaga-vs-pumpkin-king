@@ -114,7 +114,8 @@ npm run smoke    # 自动玩一遍主流程并截图（第一次要先 npx playw
 - `tools/1105-check-sprites.mjs`：原图验收（四角透明、每格一个主体、不跨格、脚底基线）
 - 伙伴：`neep`、`mangel`、`wick`，立绘 + `_idle` 待机。CAST 的 `scale` 是站在营地和笼子里相对主角的身高
 - 守门首领：`warden`（第 1 章，僵尸冲撞 AI）、`hexmother`（第 2 章，女巫远程 AI），立绘 + `_walk`、`_walk_side`、`_attack`。levels.js 里 champion 的 `texture` 指定首领用哪张图，有它就不再按词缀染色。攻击四宫格的帧序跟随沿用的 AI：warden 是后仰蓄力、冲出、全速冲撞、撞墙坐地；hexmother 是举灯、蓄力、甩出、收势
-- 横图：`cellar_bg`（营地背景）、`chapter_1`～`chapter_4`（章节字卡底图，1536×1024，不去底），在 GROUNDS 里登记。chapter_3 是第 4 章方案新插的 The Candle Mill，现在的第三章 Manor 用 chapter_4
+- 横图：`cellar_bg`（营地背景）、`chapter_1`～`chapter_4`（章节字卡底图，1536×1024，不去底），在 GROUNDS 里登记。chapter_3 和 chapter_4 分别是第三章 The Candle Mill 和第四章 Manor
+- 第 4 章（批次 4）：第三关插入 The Candle Mill，庄园顺延为第四关，第四关不设救援房（route.js 在 RESCUES 没有这一关的伙伴时不摆）。新地面 `ground_level4` 以第三关三面门洞版为参考改的，门洞、灯柱坐标沿用 ground_level3。守门首领 `waxmiller` 沿用吸血鬼的贴身撕咬（画面是抡磨盘砸，不画咬痕）；新小怪 `drip` 蜡滴（图 waxdrip，沿用僵尸冲撞，冲撞停下时留减速蜡池，蜡池在 core/affixes.js 的 ctx.dropWax）、`moth` 蜡烛蛾（图 candlemoth，沿用吸血鬼）。Zombie、Vampire 构造函数多了 type 参数，子类只换 id
 
 ## 给开发者
 

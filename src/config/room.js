@@ -15,12 +15,14 @@ export const ROOM = {
     ground_level1: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
     ground_level2: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
     ground_level3: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
+    ground_level4: { x0: 0.045, y0: 0.145, x1: 0.955, y1: 0.975 },
   },
   // 门洞新版的侧门中心及可通行高度，按背景原图归一化坐标测量。
   groundSideGates: {
     ground_level1: { y: 0.488, gap: 0.11 },
     ground_level2: { y: 0.482, gap: 0.12 },
     ground_level3: { y: 0.50, gap: 0.13 },
+    ground_level4: { y: 0.50, gap: 0.13 }, // 蜡烛磨坊以第三关地面图为底改的，门洞位置相同
   },
   /** 上门（旧的 gate）：x 是门中心，width 是门图宽度（格） */
   gate: { x: 7.5, width: 2.4 },
@@ -48,12 +50,13 @@ export const ROOM = {
   minSpawnDist: 4.5,                    // 小怪出生点离主角至少 4.5 格（测试机同值）
 
   // 第二、三关地面图还没出时（清单里没有对应 key），在 ground_level1 上叠的色调，用来区分「南瓜田」「庄园」。有图了就不会用。
-  groundTint: { ground_level2: 0xb7a0d8, ground_level3: 0x8a9bc4 },
+  groundTint: { ground_level2: 0xb7a0d8, ground_level3: 0x8a9bc4, ground_level4: 0xd8c08a },
   // 栅栏柱上芜菁甘蓝灯的位置（地面图上的 0～1 坐标），在上面叠一圈暖色光晕。按地面图 key 分，换新地面图要重新量。
   lamps: {
     ground_level1: [[0.240, 0.050], [0.756, 0.050], [0.039, 0.315], [0.044, 0.805], [0.959, 0.315], [0.953, 0.805]],
     ground_level2: [[0.239, 0.05], [0.757, 0.05], [0.037, 0.315], [0.044, 0.805], [0.959, 0.313], [0.953, 0.805]],
     ground_level3: [[0.244, 0.05], [0.759, 0.051], [0.04, 0.315], [0.043, 0.8], [0.96, 0.316], [0.959, 0.801]],
+    ground_level4: [[0.244, 0.05], [0.759, 0.051], [0.04, 0.315], [0.043, 0.8], [0.96, 0.316], [0.959, 0.801]],
   },
   lampGlow: { radius: 1.3, color: 0xffa23a, alpha: 0.55 }, // 光晕半径（格）、颜色、基础透明度
   // 开门提示（门口的箭头）
@@ -125,7 +128,7 @@ export const DECALS = {
  */
 export const NIGHT = {
   enabled: true,
-  tint: { 1: 0xe2d4ec, 2: 0xc8b8e0, 3: 0xb4a8d6 },
+  tint: { 1: 0xe2d4ec, 2: 0xc8b8e0, 3: 0xd6c4d0, 4: 0xb4a8d6 }, // 3 蜡烛磨坊偏暖，4 庄园最暗
   late: 0xa898cc,
   midnight: 0xc89aa8,
   boss: 0xb8a4d0,
@@ -139,7 +142,7 @@ export const OBSTACLE_FX = {
   bomb: { fuse: 0.9, radius: 1.8, dmg: 60, playerDmg: 15 },
   hay: { radius: 1.6, dur: 3, slow: 50 },
   loot: { pumpkin: 70, heart: 30 },      // 二选一，加起来 100
-  decoy: { radius: 3.5, dur: 3, types: ['vamp', 'zomb'] },
+  decoy: { radius: 3.5, dur: 3, types: ['vamp', 'zomb', 'drip', 'moth'] }, // 蜡滴、蜡烛蛾沿用僵尸、吸血鬼的近战，也吃嘲讽
 };
 
 // 可破坏物打碎后的掉落（百分数）。loot 类必掉，见 OBSTACLE_FX.loot；其余每个各掷一次南瓜和心。

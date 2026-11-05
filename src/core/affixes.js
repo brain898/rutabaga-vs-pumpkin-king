@@ -84,6 +84,14 @@ export function setupAffixes(scene) {
   const ctx = scene.ctx, A = CONFIG.affixes;
   const fires = [];
   const fireKey = tex(scene, 'fx_ember');
+  // 蜡池（第 4 章蜡滴冲撞后留下）：压在地面上的一摊淡黄色椭圆，主角站在里面移速变慢（player.waxT / waxMul）
+  const pools = [];
+  ctx.dropWax = (x, y, P) => {
+    const r = cells(P.radius);
+    const g = scene.add.ellipse(x, y, r * 2.2, r * 1.3, 0xf3dc8a, 0.75).setStrokeStyle(3, 0xc9a24a, 0.9).setDepth(DEPTH.ground + 4).setScale(0.3);
+    scene.tweens.add({ targets: g, scale: 1, duration: 220, ease: 'Back.Out' });
+    pools.push({ x, y, r, t: P.life, g, mul: P.slow / 100 });
+  };
 
   listen(scene, EV.ENEMY_HURT, (ev) => {
     const e = ev.enemy;
@@ -151,6 +159,14 @@ export function setupAffixes(scene) {
           p.hurt(f.dmg, f.x, f.y);
         }
         if (f.t <= 0) { f.g.destroy(); fires.splice(i, 1); }
+      }
+      for (let i = pools.length - 1; i >= 0; i--) {
+        const w = pools[i];
+        w.t -= dt;
+        if (w.t < 0.6) w.g.setAlpha(Math.max(0, w.t / 0.6) * 0.75);
+        // 椭圆判定：竖直方向按显示比例压扁
+        if (p && !p.dead && Math.hypot((p.x - w.x) / 1.1, (p.y - w.y) / 0.65) < w.r) { p.waxT = 0.12; p.waxMul = w.mul; }
+        if (w.t <= 0) { w.g.destroy(); pools.splice(i, 1); }
       }
     },
   };

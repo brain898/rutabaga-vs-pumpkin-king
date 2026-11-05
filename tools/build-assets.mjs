@@ -51,6 +51,10 @@ const ACTORS = [
   // 第二期批次 2：两位守门首领，有走路、侧面走路和攻击四宫格；首领在游戏里放大 1.8～1.9 倍，所以画布用 384
   { key: 'warden', file: '../1105-改造美术/定稿/warden.png', size: 384 },
   { key: 'hexmother', file: '../1105-改造美术/定稿/hexmother.png', size: 384 },
+  // 第二期批次 4：第三关 The Candle Mill 的守门首领和两种小怪
+  { key: 'waxmiller', file: '../1105-改造美术/定稿/waxmiller.png', size: 384 },
+  { key: 'waxdrip', file: '../1105-改造美术/定稿/waxdrip.png', size: 256 },
+  { key: 'candlemoth', file: '../1105-改造美术/定稿/candlemoth.png', size: 256 },
 ];
 
 // 单个物件：裁掉透明边后，最长边缩到 max。
@@ -111,6 +115,8 @@ const GROUNDS = [
   { key: 'ground_level1', files: ['ground_level1-three-sided-gates-v4.png', 'ground_level1_clean.png', 'ground_level1.png'], width: 1536, height: 1024 },
   { key: 'ground_level2', files: ['ground_level2-three-sided-gates-v4.png', 'ground_level2-three-sided-v3.png', 'ground_level2.png'], width: 1536, height: 1024 },
   { key: 'ground_level3', files: ['ground_level3-three-sided-gates-v4.png', 'ground_level3-three-sided-v3.png', 'ground_level3.png'], width: 1536, height: 1024 },
+  // 第二期批次 4：第三关 The Candle Mill 的地面，以 ground_level3 的三面门洞版为参考改的，门洞和灯柱位置不变
+  { key: 'ground_level4', files: ['../1105-改造美术/定稿/ground_level4.png'], width: 1536, height: 1024 },
   // 标题画面主视觉（10/11），和地面一样整张铺满画面
   { key: 'title_bg', files: ['../1011-启动界面/title_keyart.png'], width: 1536, height: 1024 },
   // 开场故事的 4 张分镜（10/12）
@@ -140,7 +146,7 @@ const FX = {
 
 // 小怪出招帧按哪一帧定大小（默认最后一帧收势，接近站姿）。僵尸第 4 帧是撞晕坐地，用第 1 帧。
 // 小怪只在量不出南瓜头大小时用（见 headSize），正常情况下按南瓜头对齐；守门首领 warden 沿用僵尸 AI，第 4 帧同样是撞晕坐地
-const ATTACK_REF_FRAME = { enemy_zombie: 0, warden: 0 };
+const ATTACK_REF_FRAME = { enemy_zombie: 0, warden: 0, waxdrip: 0 };
 // 不找手心标记的角色（攻击图里本来就有洋红、紫色的火光）
 const NO_HAND_MARKER = new Set(['warden', 'hexmother']);
 

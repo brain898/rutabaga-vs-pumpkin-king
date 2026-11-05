@@ -4,8 +4,12 @@ import zombie from './zombie.js';
 import vampire from './vampire.js';
 import witch from './witch.js';
 import skeleton from './skeleton.js';
+import waxDrip from './wax-drip.js';
+import candleMoth from './candle-moth.js';
 
 registerEnemy(zombie);
 registerEnemy(vampire);
 registerEnemy(witch);
 registerEnemy(skeleton);
+registerEnemy(waxDrip);
+registerEnemy(candleMoth);

@@ -7,14 +7,15 @@ import { DEPTH } from '../core/actor-view.js';
 import { steer, deathBurst } from './common.js';
 
 export class Vampire extends Enemy {
-  constructor(scene, x, y, opts) {
-    const cfg = CONFIG.monsters.vamp, d = CONFIG.display.monsters.vamp;
-    super(scene, x, y, { ...opts, type: 'vamp', hp: cfg.hp, radius: d.radius, texture: d.texture, canvas: d.canvas });
+  // type：沿用这套行为的别的怪（蜡烛蛾 moth）传自己的 id，数值和图按 id 取
+  constructor(scene, x, y, opts, type = 'vamp') {
+    const cfg = CONFIG.monsters[type], d = CONFIG.display.monsters[type];
+    super(scene, x, y, { ...opts, type, hp: cfg.hp, radius: d.radius, texture: d.texture, canvas: d.canvas });
     this.cd = 0.3 + Math.random() * 0.4; // 出生后不要同一帧一起咬
     this.ring = null;
   }
 
-  get cfg() { return CONFIG.monsters.vamp; }
+  get cfg() { return CONFIG.monsters[this.type]; }
 
   think(dt) {
     const c = this.cfg, p = this.player;
@@ -26,7 +27,7 @@ export class Vampire extends Enemy {
       this.drawRing();
       if (this.t <= 0) {
         this.clearRing();
-        if (dist <= reach + cells(c.biteTol) && this.hurtPlayer(c.dmg)) this.fangs();
+        if (dist <= reach + cells(c.biteTol) && this.hurtPlayer(c.dmg) && !this.champion) this.fangs(); // 首领 Wax Miller 是抡磨盘，不画咬痕
         this.state = 'walk';
         this.cd = c.cd;
       }

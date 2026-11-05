@@ -1,7 +1,8 @@
 // 关卡和路线（大改造第一期：整关路线图 + 新房间类型；午夜时钟改成通关后才开的午夜模式）。
 // 每关走 length 间房：第 1 间固定（first），倒数第 2 间固定篝火，最后 1 间固定（last：守门首领或 Boss 房），
 // 中间按路线图选门，门上标着下一间是什么（战斗 / 精英 / 宝箱 / 老虎机 / 商店 / 救援 / 挑战），不回头。
-// 怪物组合：spawns = { 类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、king 南瓜王。
+// 怪物组合：spawns = { 类型 id: 数量 }。类型 id：vamp 吸血鬼、zomb 僵尸、witch 女巫、skel 骷髅、drip 蜡滴、moth 蜡烛蛾、king 南瓜王。
+// 第二期批次 4：第三关插入 The Candle Mill（地面图 ground_level4），庄园顺延为第四关、不设救援房（story.js 的 RESCUES 只有三位）。
 // hpMul / atkMul：这一关怪物的血量、攻击倍率（替代 v2 的「每关 +15%」，第一关降血让开局不那么硬）【建议】。
 // 午夜模式里时钟每间战斗房重置，时长和分档增益见 MIDNIGHT。
 export const LEVELS = [
@@ -44,6 +45,23 @@ export const LEVELS = [
     rescue: [{ vamp: 2, skel: 1 }, { zomb: 2 }, { witch: 1, vamp: 2, skel: 1 }],
   },
   {
+    name: 'The Candle Mill',
+    ground: 'ground_level4',
+    length: 8,
+    hpMul: 1.1, atkMul: 1.15,
+    first: { type: 'combat', spawns: { moth: 3, drip: 1 } },
+    // 守门首领 The Wax Miller 沿用吸血鬼的贴身撕咬（画面上是抡磨盘砸），留火词缀当作一路滴下的热蜡【建议】
+    last: {
+      type: 'guard', spawns: { moth: 3 },
+      champion: { type: 'vamp', cast: 'waxmiller', texture: 'waxmiller', hp: 1300, size: 2.0, affixes: ['blazing'] },
+    },
+    combat: [{ moth: 3, drip: 1 }, { drip: 2, moth: 2 }, { moth: 2, drip: 1, witch: 1 }, { moth: 4, skel: 1 }],
+    elite: [{ drip: 2, moth: 3, witch: 1 }, { moth: 4, drip: 1, skel: 1 }],
+    wave2: { chance: 50, from: 2 },
+    elites: { count: 2, affixes: 1 },
+    rescue: [{ moth: 3 }, { drip: 2 }, { moth: 2, drip: 1, witch: 1 }],
+  },
+  {
     name: "The Pumpkin King's Manor",
     ground: 'ground_level3',
     length: 8,
@@ -54,7 +72,7 @@ export const LEVELS = [
     elite: [{ skel: 2, vamp: 2, zomb: 1, witch: 1 }, { zomb: 3, vamp: 2, witch: 1 }],
     wave2: { chance: 55, from: 1 },
     elites: { count: 2, affixes: 2 },
-    rescue: [{ skel: 2, vamp: 1 }, { zomb: 2, witch: 1 }, { vamp: 3, skel: 1, witch: 1 }],
+    // 不设救援房：路线图在 RESCUES 没有这一关的伙伴时不摆救援房（core/route.js）
   },
 ];
 

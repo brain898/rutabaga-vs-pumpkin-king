@@ -175,7 +175,9 @@ export class Player {
     const input = this.readInput();
     const { mx, my } = input;
     const m = Math.hypot(mx, my);
-    const spd = cells(run.moveSpeed()) * this.moveMult;
+    // 踩在蜡池里（第 4 章蜡滴留下的，见 core/affixes.js）：每帧由蜡池续上 waxT，离开后很快恢复
+    if (this.waxT > 0) this.waxT -= dt;
+    const spd = cells(run.moveSpeed()) * this.moveMult * (this.waxT > 0 ? this.waxMul : 1);
     if (input.switchWeapon) run.cycleWeapon(1);
     this.secondaryQueued = !!input.secondary;
     if (input.lantern) this.scene.lantern?.trigger();
