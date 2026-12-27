@@ -45,7 +45,6 @@ class RunState {
     /** 灯笼大招的灯火（0～CONFIG.lantern.max） */
     this.lantern = save.level('flame') ? CONFIG.lantern.max / 2 : 0;
     /** 完美翻滚之后，这个时刻（毫秒，场景时间）之前的攻击必定暴击 */
-    this.critUntil = 0;
     /** 本局救出的伙伴（关卡号）、打败的首领、读过的刻字石 */
     this.rescued = [];
     this.guardsDown = 0;

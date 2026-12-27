@@ -761,7 +761,7 @@ async function processAnims() {
   if (NO_ANIM) { console.log('跳过动画（--no-anim）'); return animByBase; }
   if (!fs.existsSync(ANIM_DIR)) { console.log(`动画目录不存在，跳过：${ANIM_DIR}`); return animByBase; }
   // 文件名 → 完整路径；覆盖子文件夹里的同名文件替换掉动画目录本身的
-  const isSheet = (f) => /_(walk|attack|idle|roll|charge|stomp|bomb|special)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
+  const isSheet = (f) => /_(walk|attack|idle|roll|death|charge|stomp|bomb|special)(_[a-z0-9]+)*_sheet2?\.png$/i.test(f);
   const srcOf = new Map();
   for (const dir of [ANIM_DIR, ...ANIM_OVERRIDE_DIRS.map((d) => path.join(ANIM_DIR, d))]) {
     if (!fs.existsSync(dir)) continue;
@@ -776,14 +776,14 @@ async function processAnims() {
     const animKey = f.replace(/_sheet\.png$/i, '');
     // idle 待机、roll 翻滚（美术 v4）按走路帧的方式对齐、定大小
     const pose = /^boss_phase[12]_(charge|stomp|bomb|special)$/.test(animKey);
-    const kind = pose ? 'pose' : /_attack(_|$)/.test(animKey) ? 'attack' : /_idle(_|$)/.test(animKey) ? 'idle' : /_roll(_|$)/.test(animKey) ? 'roll' : 'walk';
+    const kind = pose ? 'pose' : /_attack(_|$)/.test(animKey) ? 'attack' : /_idle(_|$)/.test(animKey) ? 'idle' : /_roll(_|$)/.test(animKey) ? 'roll' : /_death(_|$)/.test(animKey) ? 'death' : 'walk';
     const actor = ACTORS.filter((a) => animKey.startsWith(`${a.key}_${pose ? '' : kind}`)).sort((a, b) => b.key.length - a.key.length)[0];
     if (!actor) { console.warn(`  ${f}：找不到对应角色（文件名要以角色 key 开头，如 hero_walk_sheet.png），跳过`); continue; }
     const main = await readSheetFrames(srcOf.get(f));
     if (!main) { console.warn(`  ${f}：有空白格子，跳过`); continue; }
     const rel = (k) => path.relative(ANIM_DIR, srcOf.get(k));
     if (!byActor.has(actor)) byActor.set(actor, []);
-    if (pose) {
+    if (pose || kind === 'death') {
       byActor.get(actor).push({ kind, animKey, frames: main, src: rel(f) });
       continue;
     }
@@ -847,6 +847,16 @@ async function processAnims() {
           blit(strip, placed.canvas, i * S, 0);
         }
         console.log(`  招式 ${s.animKey}：${n} 帧，身体大小及脚底对齐，来自 ${s.src}`);
+      } else if (s.kind === 'death') {
+        // 死亡四帧（11/05 美术精修）：受击、倒下、躺地、灯灭。第 1 帧还站着，按它和站立一样高定大小，四帧同一个缩放；
+        // 后两帧横躺很宽，格子放大到装得下（游戏里按像素等比显示，格子变大角色不变大）
+        const k = refH / s.frames[0].height;
+        const pad = Math.round(size * 0.03);
+        const S = Math.max(size, Math.ceil(Math.max(...s.frames.map((f) => Math.max(f.width * k + 2 * pad, (f.height * k + pad) / BASELINE))) / 2) * 2);
+        strip = blank(S * n, S);
+        Object.assign(entry, { frameWidth: S, frameHeight: S });
+        for (let i = 0; i < n; i++) blit(strip, (await placeActorAt(s.frames[i], k, S, s.frames[i].width / 2)).canvas, i * S, 0);
+        console.log(`  死亡 ${s.animKey}：${n} 帧${S > size ? `（格子 ${S}）` : ''}，来自 ${s.src}`);
       } else if (s.kind === 'attack') {
         let k = Math.min(actorScale(s.frames, size), refH / s.frames[ATTACK_REF_FRAME[actor.key] ?? n - 1].height);
         let S = size;
@@ -940,7 +950,7 @@ async function processFx() {
 // 因为原始录音有十几 MB，不进仓库，只有主开发机器上有。
 const SOUND_DIR = path.join(ROOT, 'assets-src/audio');
 /** key 去掉结尾序号后对应哪种音效（写进清单，游戏里可以按 kind 找） */
-const SOUND_KINDS = { step_dirt: 'step' };
+const SOUND_KINDS = { step_dirt: 'step', step_stone: 'step' };
 
 /** 读 wav 头算时长（秒）：data 块字节数 ÷ 每秒字节数 */
 function wavDuration(file) {

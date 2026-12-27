@@ -21,6 +21,8 @@ import { touchMode } from '../ui/touch.js';
 const AIM_FACE_HOLD = 0.2;
 /** 左键按下后，冷却还没结束也记着这次点击的秒数：冷却一结束就自动出手（点一下松开也不会被吞） */
 const ATTACK_BUFFER = 0.18;
+const ROLL_BUFFER = 0.14;
+const SKILL_BUFFER = 0.15;
 /**
  * 不攻击时武器的基准方向（弧度，按朝右写，朝左时左右镜像），再叠加 REST_POSE.off。
  * 正面和侧面一样竖拿在身侧，背面朝上背在身后。
@@ -66,6 +68,10 @@ export class Player {
     this.lungeVx = 0;
     this.lungeVy = 0;
     /** 这次翻滚已经触发过完美翻滚 */
+    // 只有真正翻滚的无敌帧能触发连锁，突刺和灯笼无敌单独计算。
+    this.rollWindow = 0;
+    this.perfectChain = 0;
+    this.critLeft = 0;
     this.perfectUsed = false;
     // 闪避翻滚（改版 v3）：dodgeT 翻滚剩余时间，dodgeInv 无敌剩余时间，dodgeCd 冷却
     this.dodgeT = 0;
@@ -98,11 +104,12 @@ export class Player {
     this.keys.Q.on('down', () => { if (!touchMode.enabled) this.lanternQueued = true; });
     // 翻滚用按下事件排队（按下松开在同一帧里也不会丢）
     this.dodgeQueued = false;
+    this.clearBuffer();
     this.keys.SPACE.on('down', () => { if (!touchMode.enabled) this.dodgeQueued = true; });
 
     // 走路脚步声：落脚由走路动画的相位决定（view 每落一步回调一次），这里只管发声
-    this.view.onStep = (walkRate) => playStep(walkRate);
-    warmSteps();
+    this.view.onStep = (walkRate) => { if (!this.rolling && this.lungeT <= 0) playStep(walkRate, this.ctx.info.level); };
+    warmSteps(this.ctx.info.level);
 
     // 武器栏：每栏一个武器实例，换武器时重建
     this.weapons = [];
@@ -132,6 +139,11 @@ export class Player {
     this.aimLocked = false;
   }
 
+  clearBuffer() {
+    this.dodgeBufT = this.skillBufT = this.attackBufT = 0;
+    this.secondaryQueued = this.dodgeQueued = this.lanternQueued = false;
+    this.attackArmed = false;
+  }
   readInput() {
     if (touchMode.enabled) return this.scene.touchInput?.read() || { mx: 0, my: 0, aim: this.aim, attack: false };
     const k = this.keys;
@@ -162,7 +174,6 @@ export class Player {
     this.lungeVy = (Math.sin(angle) * dist) / dur;
     this.lungeEnd = onEnd;
     this.dodgeInv = Math.max(this.dodgeInv, dur + 0.08);
-    this.perfectUsed = false;
     this.kbT = 0;
     this.faceDirX = Math.cos(angle); this.faceDirY = Math.sin(angle);
     if (Math.abs(this.faceDirX) > 0.01) this.faceX = Math.sign(this.faceDirX);
@@ -179,19 +190,41 @@ export class Player {
     if (this.waxT > 0) this.waxT -= dt;
     const spd = cells(run.moveSpeed()) * this.moveMult * (this.waxT > 0 ? this.waxMul : 1);
     if (input.switchWeapon) run.cycleWeapon(1);
-    this.secondaryQueued = !!input.secondary;
+    // Preserve a tap across the end of a cooldown, including touch release aim.
+    this.skillBufT -= dt;
+    if (input.secondary) {
+      this.skillBufT = Math.max(SKILL_BUFFER, this.dodgeT + 0.08);
+      this.skillAim = input.aim;
+      this.skillWeapon = this.weapon;
+    }
+    this.secondaryQueued = false;
+    if (this.weapon !== this.skillWeapon) this.skillBufT = 0;
     if (input.lantern) this.scene.lantern?.trigger();
     this.lanternQueued = false;
     if (!this.aimLocked) this.aim = input.aim;
     this.inv -= dt;
     this.dodgeInv -= dt;
+    this.critLeft = Math.max(0, this.critLeft - dt);
+    if (this.rollWindow > 0) {
+      this.rollWindow -= dt;
+      if (this.rollWindow <= 0 && !this.perfectUsed) this.perfectChain = 0;
+    }
     this.dodgeCd -= dt;
 
     // 空格：闪避翻滚（大锤前摇这类锁定瞄准的时候不能滚）
-    if (input.dodge && this.dodgeT <= 0 && this.dodgeCd <= 0 && !this.aimLocked) {
-      this.startDodge(m > 0 ? mx : this.faceDirX, m > 0 ? my : this.faceDirY);
+    this.dodgeBufT -= dt;
+    if (input.dodge) {
+      this.dodgeBufT = ROLL_BUFFER;
+      this.rollX = m > 0 ? mx : this.faceDirX;
+      this.rollY = m > 0 ? my : this.faceDirY;
     }
     this.dodgeQueued = false;
+    if (this.dodgeBufT > 0 && this.dodgeT <= 0 && this.lungeT <= 0 && this.dodgeCd <= 0 && !this.aimLocked) {
+      this.dodgeBufT = 0;
+      this.startDodge(this.rollX, this.rollY);
+      if (input.secondary) this.skillBufT = this.dodgeT + 0.08;
+    }
+    this.attackBufT -= dt;
     if (this.dodgeT > 0) { this.updateDodge(dt); return; }
     const tc = this.timeComp;
     if (this.lungeT > 0) {
@@ -207,17 +240,18 @@ export class Player {
     const down = input.attack;
     if (!down) this.attackArmed = true;
     const holding = down && this.attackArmed;
-    this.attackBufT -= dt;
     const w = this.weapon;
     if (w) {
       // 按住 = 连续出手；点一下松开的话，缓冲期内冷却一结束就出手（用冷却被重置来判断这一帧出手了没有）
       const buffered = this.attackBufT > 0;
       const cd0 = w.cd;
-      w.update(dt, { aim: this.aim, attack: holding || buffered, secondary: this.secondaryQueued });
+      const readyIn = w.id === 'axe' ? w.cd : w.scd || 0;
+      const skill = this.skillBufT > 0 && readyIn <= dt && !this.aimLocked && this.lungeT <= 0;
+      if (skill) { this.aim = this.skillAim; this.skillBufT = 0; this.aimFaceT = AIM_FACE_HOLD; }
+      w.update(dt, { aim: this.aim, attack: holding || buffered, secondary: skill });
       if (buffered && w.cd > cd0 - dt + 1e-6) this.attackBufT = 0;
     }
-    if (holding || this.secondaryQueued) this.aimFaceT = AIM_FACE_HOLD;
-    this.secondaryQueued = false;
+    if (holding) this.aimFaceT = AIM_FACE_HOLD;
     this.aimFaceT = (this.aimFaceT || 0) - dt;
 
     // 朝向：挥砍中或按住攻击时朝攻击方向；不挥砍时移动就立刻朝移动方向；站着不动时，攻击后 AIM_FACE_HOLD 秒内仍朝攻击方向，之后保持
@@ -230,6 +264,19 @@ export class Player {
     // 武器挥砍时告诉画面显示第几个攻击帧（有攻击动画才生效）。收势（第 3 帧）时如果在移动，身体正常播走路，不显示攻击帧，免得「滑」
     const af = w?.pose?.frame ?? null;
     this.view.attackFrame = af === 3 && m > 0 ? null : af;
+    // 出招时身体跟着武器动（11/05）：武器往后收身体后仰，挥出去身体往前送、跟着转一点，和武器 tween 同步，攻击帧之间也连续在动
+    const A = CONFIG.anim, pose = w?.pose, v = this.view;
+    let gx = 0, gy = 0, gr = 0;
+    if (pose?.aim != null) {
+      const side = Math.cos(pose.aim) < 0 ? -1 : 1, dr = (pose.reach ?? REST_POSE.reach) - REST_POSE.reach;
+      gx = Math.cos(pose.aim) * dr * A.attackLunge;
+      gy = Math.sin(pose.aim) * dr * A.attackLunge * 0.6;
+      gr = ((pose.off ?? REST_POSE.off) - REST_POSE.off) * side * A.attackTilt;
+    }
+    const ease = Math.min(1, dt * 30);
+    v.poseOffX += (gx - v.poseOffX) * ease;
+    v.poseOffY += (gy - v.poseOffY) * ease;
+    v.poseRot += (gr - v.poseRot) * ease;
 
     // 无敌帧闪烁
     this.view.setAlpha(this.inv > 0 ? (Math.floor(this.inv * 20) % 2 ? 0.45 : 1) : 1);
@@ -237,12 +284,21 @@ export class Player {
     this.updateWeaponSprite();
   }
 
+  creditDodge() {
+    if (this.dead || this.rollWindow <= 0 || this.perfectUsed) return;
+    this.perfectUsed = true;
+    this.scene.onPerfectDodge?.();
+  }
+
   /** 开始翻滚：朝 (dx, dy) 冲出 DODGE.dist 格，前 iframe 秒无敌 */
   startDodge(dx, dy) {
     const D = CONFIG.dodge, len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
     this.dodgeT = D.dur;
-    this.dodgeInv = D.iframe;
+    this.rollFromX = this.x;
+    this.rollFromY = this.y;
+    this.rollWindow = D.iframe;
+    this.dodgeInv = Math.max(this.dodgeInv, D.iframe);
     this.dodgeCd = D.cd;
     this.perfectUsed = false;
     const v = cells(D.dist) / D.dur;
@@ -268,7 +324,10 @@ export class Player {
     if (rollAnim(this.view.baseKey)) {
       // 有翻滚帧（美术 v4）：收身 → 滚 A → 滚 B → 落地，按翻滚进度切帧，身体不再整体转圈
       this.view.rollFrame = k < 0.16 ? 0 : k < 0.5 ? 1 : k < 0.84 ? 2 : 3;
-      this.view.fxRot = 0;
+      // 两张球形帧期间球体绕球心连续转（CONFIG.anim.rollSpin 圈），转满一圈正好接上落地帧，帧与帧之间不再跳
+      const ball = k >= 0.16 && k < 0.84;
+      this.view.rotPivot = 0.32;
+      this.view.fxRot = ball ? this.dodgeSpin * (CONFIG.anim.rollSpin || 0) * Phaser.Math.Easing.Sine.InOut((k - 0.16) / 0.68) : 0;
     } else this.view.fxRot = this.dodgeSpin * Phaser.Math.Easing.Quadratic.Out(k);
     this.ghostT -= dt;
     if (this.ghostT <= 0) { this.ghost(); this.ghostT = 0.035; }
@@ -277,6 +336,7 @@ export class Player {
     this.weaponSprite.setVisible(false);
     if (this.dodgeT <= 0) {
       this.view.fxRot = 0;
+      this.view.rotPivot = 0.42;
       this.view.rollFrame = null;
       this.body.body.setVelocity(0, 0);
       this.view.squash(1.18, 0.84, 160);
@@ -358,10 +418,10 @@ export class Player {
    * @param {number} [srcY]
    */
   hurt(amount, srcX, srcY) {
-    // 翻滚 / 突刺的无敌帧里本该挨这一下：完美翻滚（每次翻滚只算一次）
-    if (!this.dead && this.dodgeInv > 0 && amount > 0 && !this.perfectUsed) { this.perfectUsed = true; this.scene.onPerfectDodge?.(); }
+    if (amount > 0) this.creditDodge();
     if (this.dead || this.inv > 0 || this.dodgeInv > 0 || amount <= 0) return false;
     if (run.god) { damageNumber(this.scene, this.x, this.y - 40, 0, { color: '#9be29b' }); this.inv = CONFIG.base.iframe; return false; }
+    this.perfectChain = 0;
     run.damage(amount);
     this.inv = CONFIG.base.iframe;
     this.view.flash(110);
@@ -386,8 +446,7 @@ export class Player {
     if (this.dead) return;
     this.dead = true;
     this.view.setAlpha(1);
-    this.view.lieDown();
-    this.weaponSprite.setVisible(false);
+    this.weaponSprite.setVisible(false);  // 倒地动作由 RoomScene 放死亡演出（core/death-fx.js）
     bus.emit(EV.PLAYER_DEAD, {});
   }
 

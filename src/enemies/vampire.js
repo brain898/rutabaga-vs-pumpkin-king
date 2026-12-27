@@ -27,7 +27,14 @@ export class Vampire extends Enemy {
       this.drawRing();
       if (this.t <= 0) {
         this.clearRing();
-        if (dist <= reach + cells(c.biteTol) && this.hurtPlayer(c.dmg)) this.fangs();
+        const range = reach + cells(c.biteTol);
+        if (dist <= range) {
+          if (this.hurtPlayer(c.dmg)) this.fangs();
+        } else if (p.rollWindow > 0 && CONFIG.dodge.iframe - p.rollWindow <= 0.14 &&
+            Math.hypot(p.rollFromX - this.x, p.rollFromY - this.y) <= range) {
+          // A last-moment roll out of the ring counts just like rolling through the bite.
+          p.creditDodge();
+        }
         this.state = 'walk';
         this.cd = c.cd;
       }
@@ -53,8 +60,13 @@ export class Vampire extends Enemy {
     if (!this.ring) this.ring = this.scene.add.graphics().setDepth(DEPTH.obstacleLow + 1);
     const k = 1 - Math.max(0, this.t) / this.cfg.biteTime;
     this.ring.clear();
-    this.ring.fillStyle(0xe8586a, 0.12 + 0.18 * k).fillCircle(this.x, this.y, this.radius + 8 + k * 14);
-    this.ring.lineStyle(3, 0xe8586a, 0.6 + 0.4 * k).strokeCircle(this.x, this.y, this.radius + 6 + k * 18);
+    // 外圈是实际命中半径，内圈抵达外圈的瞬间结算。
+    const range = this.radius + this.player.radius + cells(this.cfg.reach + this.cfg.biteTol);
+    const r = this.radius + (range - this.radius) * k;
+    this.ring.fillStyle(0xe53939, 0.1 + k * 0.13).fillCircle(this.x, this.y, range);
+    this.ring.lineStyle(3, 0x481020, 0.9).strokeCircle(this.x, this.y, range);
+    this.ring.lineStyle(2, 0xff755e, 1).strokeCircle(this.x, this.y, range);
+    this.ring.lineStyle(3, 0xffdf98, 0.65 + 0.35 * k).strokeCircle(this.x, this.y, r);
   }
 
   clearRing() { if (this.ring) { this.ring.destroy(); this.ring = null; } }

@@ -7,6 +7,7 @@ import { tex, imageInfo, idleAnim } from '../core/assets.js';
 import { sfx } from '../core/sfx.js';
 import { softGlow } from '../room/scenery.js';
 import { text, button, COLORS } from './style.js';
+import { panelTexture, kitImage } from './kit.js';
 import { touchHitArea } from './touch.js';
 
 const fmtTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -64,18 +65,25 @@ export function buildCellar(scene, { onStart, onTitle }) {
   const cards = ups.map((u, i) => {
     const col = i % 4, row = Math.floor(i / 4);
     const x = 480 + (col - 1.5) * 222, y = 352 + row * 112;
+    // 卡片底：木框面板，内圈细线按状态换色（已拥有绿、买得起橙、买不起暗）；悬停买得起的换亮木框
+    const skin = (rim, dark) => panelTexture(scene, 206, 96, { frame: 7, rim, dark });
+    const SKIN = { full: skin('rgba(155,226,155,0.9)', true), afford: skin('rgba(255,179,90,0.9)', true), hover: skin('rgba(255,211,107,1)', false), locked: skin('rgba(120,96,84,0.6)', true) };
+    const card = kitImage(scene, x, y, SKIN.locked);
     const g = scene.add.graphics();
-    const title = text(scene, x, y - 30, u.label, 16, COLORS.gold);
-    const desc = text(scene, x, y - 6, u.desc, 12, COLORS.text, { bold: false, wrap: 190 });
-    const cost = text(scene, x, y + 26, '', 14, COLORS.orange);
+    const title = text(scene, x, y - 22, u.label, 16, COLORS.gold);
+    const desc = text(scene, x, y + 1, u.desc, 12, COLORS.text, { bold: false, wrap: 176 });
+    const cost = text(scene, x, y + 24, '', 14, COLORS.orange);
     const zone = scene.add.zone(x, y, 206, 96).setInteractive({ useHandCursor: true });
     touchHitArea(zone);
     const draw = (hover) => {
       const lv = save.level(u.id), max = u.max || 1, full = lv >= max, afford = save.data.embers >= u.cost;
-      g.clear().fillStyle(full ? 0x2a2a1a : hover && afford ? 0x3a2618 : 0x1d140f, 0.95).fillRoundedRect(x - 103, y - 48, 206, 96, 10);
-      g.lineStyle(3, full ? 0x9be29b : afford ? 0xffb35a : 0x5a4a44, 1).strokeRoundedRect(x - 103, y - 48, 206, 96, 10);
+      card.setTexture(full ? SKIN.full : afford ? (hover ? SKIN.hover : SKIN.afford) : SKIN.locked);
       // 等级小点
-      for (let k = 0; k < max; k++) g.fillStyle(k < lv ? 0xffd36b : 0x4a3a34, 1).fillCircle(x + 88 - k * 12, y - 36, 4);
+      g.clear();
+      for (let k = 0; k < max; k++) {
+        g.fillStyle(0x1a1020, 1).fillCircle(x + 80 - k * 12, y - 24, 5);
+        g.fillStyle(k < lv ? 0xffd36b : 0x4a3a34, 1).fillCircle(x + 80 - k * 12, y - 24, 3.5);
+      }
       cost.setText(full ? 'OWNED' : `${u.cost} embers`).setColor(full ? '#9be29b' : afford ? COLORS.orange : COLORS.dim);
       title.setAlpha(full || afford ? 1 : 0.65);
     };

@@ -3,8 +3,10 @@ import Phaser from 'phaser';
 import { run } from '../core/run-state.js';
 import { bus, EV } from '../core/events.js';
 import { loadManifestAndAssets, queueManifestAssets, registerAnims } from '../core/assets.js';
-import { DEV } from '../core/dev.js';
+import { DEV, DEV_RUN } from '../core/dev.js';
+import { runSave } from '../core/run-save.js';
 import { setupCamera, RENDER_SCALE } from '../core/screen.js';
+import { sfx } from '../core/sfx.js';
 import { music } from '../core/music.js';
 import { buildTitle, buildIntro, introSeen, buildReward, buildDeck, buildGameOver, buildVictory, buildCellar, buildDialogue, buildChapter, buildMap, buildChoice } from '../ui/index.js';
 import { totalRooms } from '../core/route.js';
@@ -18,11 +20,24 @@ export function startRun(scene) {
     return;
   }
   run.reset();
+  scene.registry.remove('chapterShown');
   if (DEV.secret) run.startAtSecret();
   else if (DEV.boss) run.startAtBoss();
   else if (DEV.level > 1) run.startAtLevel(DEV.level);
   run.god = DEV.god;
+  if (!DEV_RUN) runSave.clear(); // 开新局就放弃上一局的存档
   save.startRun();
+  bus.emit(EV.RUN_START, {});
+  scene.scene.start('Room');
+}
+
+/** 继续上次没打完的一局（core/run-save.js），从存档那间房的门口重新开始。读不出存档就开新局 */
+export function resumeRun(scene) {
+  if (!scene.registry.get('gameAssetsReady')) {
+    scene.scene.start('LoadRun', { resume: true });
+    return;
+  }
+  if (!runSave.restore()) { startRun(scene); return; }
   bus.emit(EV.RUN_START, {});
   scene.scene.start('Room');
 }
@@ -31,6 +46,7 @@ export function startRun(scene) {
 function settleRun() {
   if (run.settled) return run.settledEmbers;
   run.settled = true;
+  if (!DEV_RUN) runSave.clear();
   run.settledEmbers = run.embersEarned();
   save.addEmbers(run.settledEmbers);
   return run.settledEmbers;
@@ -80,8 +96,9 @@ export class AssetWarmupScene extends Phaser.Scene {
 /** Skipping the story early waits here instead of starting with missing textures. */
 export class LoadRunScene extends Phaser.Scene {
   constructor() { super('LoadRun'); }
-  create() {
+  create(data = {}) {
     setupCamera(this);
+    this.resume = !!data.resume;
     this.status = this.add.text(480, 320, '', { fontFamily: 'sans-serif', fontSize: '20px',
       color: '#f3e9dc', align: 'center', resolution: RENDER_SCALE }).setOrigin(0.5);
     const retry = () => {
@@ -93,7 +110,7 @@ export class LoadRunScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-ENTER', retry);
   }
   update() {
-    if (this.registry.get('gameAssetsReady')) { startRun(this); return; }
+    if (this.registry.get('gameAssetsReady')) { (this.resume ? resumeRun : startRun)(this); return; }
     if (this.registry.get('gameAssetsComplete') && this.registry.get('gameAssetsFailed')) {
       this.status.setText('Some files could not load.\nTap or press Enter to retry.');
     } else {
@@ -107,11 +124,16 @@ export class TitleScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
+    music.environment('field');
     // 第一次玩先放开场故事；看过就直接开局。STORY 按钮随时重看
     // 第一次玩：START → 开场故事 → 直接开局；之后：START → 地窖营地 → 出发
     buildTitle(this, {
       onStart: () => (!introSeen() ? this.scene.start('Intro') : save.data.runs > 0 ? this.scene.start('Cellar') : startRun(this)),
       onStory: () => this.scene.start('Intro'),
+      // 有没打完的一局：大按钮变成「继续」，下面多一个「重新开始」（开新局时 startRun 会清掉存档）
+      saved: runSave.peek(),
+      onContinue: () => resumeRun(this),
+      onLang: () => this.scene.restart(),
     });
   }
 }
@@ -122,6 +144,7 @@ export class CellarScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     music.stop();
+    music.environment('fireplace');
     buildCellar(this, { onStart: () => startRun(this), onTitle: () => this.scene.start('Title') });
   }
 }
@@ -131,6 +154,7 @@ class OverlayScene extends Phaser.Scene {
   constructor(key, build) { super(key); this.build = build; }
   create(data = {}) {
     setupCamera(this);
+    if (this.scene.key === 'Map') sfx.page();
     this.build(this, data);
   }
   update(time, delta) { music.tick(Math.min(0.05, delta / 1000), null); }
@@ -145,6 +169,7 @@ export class IntroScene extends Phaser.Scene {
   constructor() { super('Intro'); }
   create() {
     setupCamera(this);
+    music.setFocus(0.28);
     buildIntro(this, { onDone: () => startRun(this) });
   }
   update(time, delta) {
@@ -157,6 +182,7 @@ export class RewardScene extends Phaser.Scene {
   constructor() { super('Reward'); }
   create(data = {}) {
     setupCamera(this);
+    sfx.page();
     if (data.mode === 'deck') buildDeck(this, { onContinue: () => data.onDone?.() });
     else buildReward(this, { mode: data.mode || 'cards', onContinue: () => data.onDone?.() });
   }

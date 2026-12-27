@@ -1,8 +1,11 @@
+import { sfx } from '../core/sfx.js';
 // UI 公共样式和小工具。负责人：子 agent E。
 import { RENDER_SCALE } from '../core/screen.js';
 import { touchHitArea } from './touch.js';
+import { buttonTexture, kitImage } from './kit.js';
 
-export const FONT = 'Trebuchet MS, Verdana, sans-serif';
+// 中文字形 Trebuchet 没有，浏览器逐字回退到后面的中文字体
+export const FONT = 'Trebuchet MS, Verdana, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
 
 export const COLORS = {
   text: '#f3e9dc',
@@ -24,15 +27,25 @@ export function text(scene, x, y, str, size = 20, color = COLORS.text, o = {}) {
   }).setOrigin(o.ox ?? 0.5, o.oy ?? 0.5);
 }
 
-/** 一个可点击的按钮（木框 + 文字），返回容器。onClick 在点击时调用 */
+/**
+ * 一个可点击的按钮（木板 + 文字），返回容器。onClick 在点击时调用。
+ * 11/05 美术精修：底图从纯色矩形换成 ui/kit.js 画的木板（黄铜包边、木纹、铆钉），悬停换亮一档并微微放大，按下压一下。
+ */
 export function button(scene, x, y, label, onClick, w = 220, h = 52) {
-  const bg = scene.add.rectangle(0, 0, w, h, 0x6b3f22).setStrokeStyle(4, 0x1a1020);
-  const t = text(scene, 0, 0, label, 22);
+  const keys = { normal: buttonTexture(scene, w, h, 'normal'), hover: buttonTexture(scene, w, h, 'hover') };
+  const bg = kitImage(scene, 0, 0, keys.normal);
+  const t = text(scene, 0, -1, label, Math.min(22, Math.round(h * 0.44)), '#fff3dc');
   const c = scene.add.container(x, y, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
   touchHitArea(c);
-  c.on('pointerover', () => bg.setFillStyle(0x8a5530));
-  c.on('pointerout', () => bg.setFillStyle(0x6b3f22));
-  c.on('pointerdown', () => { if (c.enabled !== false) onClick(); });
+  const to = (s, ms = 120) => scene.tweens.add({ targets: c, scale: s, duration: ms, ease: 'Quad.Out' });
+  c.on('pointerover', () => { if (c.enabled === false) return; bg.setTexture(keys.hover); t.setColor('#ffffff'); to(1.04); });
+  c.on('pointerout', () => { bg.setTexture(keys.normal); t.setColor('#fff3dc'); to(1); });
+  c.on('pointerdown', () => {
+    if (c.enabled === false) return;
+    sfx.click();
+    scene.tweens.add({ targets: c, scale: { from: 0.95, to: c.scale > 1 ? 1.04 : 1 }, duration: 160, ease: 'Back.Out' });
+    onClick();
+  });
   c.setEnabled = (v) => { c.enabled = v; c.setAlpha(v ? 1 : 0.45); return c; };
   c.label = t;
   return c;

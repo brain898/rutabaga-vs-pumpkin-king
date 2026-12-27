@@ -33,7 +33,7 @@ export const LANTERN = {
  * 完美翻滚：翻滚无敌帧里本该挨的打 = 完美。触发后 dur 秒子弹时间（敌人和弹幕按 scale 倍慢放），
  * crit 秒内所有攻击必定暴击。每次翻滚只触发一次。
  */
-export const PERFECT = { dur: 0.7, scale: 0.3, crit: 1.6 };
+export const PERFECT = { dur: 0.7, scale: 0.3, crit: 1.6, chainBonus: 12 };
 
 /**
  * 精英词缀：精英房和守门房里的部分怪带词缀。tint 常驻染色，aura 脚下光圈颜色，名字挂在头顶。

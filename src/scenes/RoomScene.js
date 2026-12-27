@@ -4,6 +4,7 @@
 //   分岔门：进房间时就按路线图算好下一步能去哪，门上挂牌子；清场后先弹卡牌三选一（叠在房间上面），选完开门，走进哪扇去哪。
 //   宝箱房、老虎机房没有怪，门一开始就开着；老虎机走过去按 E 打开。
 //   午夜时钟：午夜模式的战斗房里时钟走，到 24:00 所有怪狂暴（run.tickClock）。
+// 局内存档（core/run-save.js）：每次进门写一次，死亡时清掉。
 // 大改造第一期：
 //   多波怪（node.waves）：场上只剩一只或清空时刷下一波；精英房部分怪带词缀，守门房是放大的首领（core/affixes.js）。
 //   子弹时间（完美翻滚、灯笼大招）：怪物和弹幕的 dt 乘 this.timeScale，物理世界变慢，主角速度补偿（core/lantern.js）。
@@ -27,8 +28,10 @@ import { DEPTH } from '../core/actor-view.js';
 import { floatText } from '../core/fx.js';
 import { sfx, toggleMute } from '../core/sfx.js';
 import { music } from '../core/music.js';
-import { applyDevBossHp } from '../core/dev.js';
+import { applyDevBossHp, DEV_RUN } from '../core/dev.js';
+import { runSave } from '../core/run-save.js';
 import { attachTouchControls } from '../ui/touch.js';
+import { playPlayerDeath } from '../core/death-fx.js';
 
 const FIGHT_CLEAR_TYPES = ['combat', 'elite', 'guard', 'rescue', 'challenge'];
 
@@ -37,8 +40,12 @@ export class RoomScene extends Phaser.Scene {
 
   create() {
     setupCamera(this);
+    this.dying = false;
+    this.physics.world.resume(); // 死亡演出会暂停物理，重开房间时恢复
     const info = run.roomInfo;
     run.resetClock();
+    // 局内存档：进门就记一次，中途退出下次从这间房门口继续（core/run-save.js）
+    if (!DEV_RUN && info.type !== 'secret') runSave.write();
     listen(this, EV.CLOCK_HOUR, this.onClockHour, this);
     this.hitstop = 0;
     this.cleared = false;
@@ -101,7 +108,9 @@ export class RoomScene extends Phaser.Scene {
     this.trial = info.type === 'challenge' && info.task ? { ...info.task, failed: false, t: 0 } : null;
 
     listen(this, EV.PLAYER_DEAD, () => {
-      this.time.delayedCall(1200, () => this.scene.start('GameOver'));
+      if (!DEV_RUN) runSave.clear(); // 死了就不能再从这间房继续
+      music.stop(0.32);
+      playPlayerDeath(this, this.ctx.player, () => this.scene.start('GameOver'));
     });
     listen(this, EV.PLAYER_HURT, () => {
       if (this.trial?.id === 'nohit' && !this.trial.failed && !this.cleared) this.failTrial();
@@ -140,8 +149,7 @@ export class RoomScene extends Phaser.Scene {
     // Tab：看整关路线图（不在战斗中途打开也行，打开时房间暂停）
     const mapKey = (e) => {
       e.preventDefault?.();
-      if (e.repeat || this.overlay || this.leaving || player.dead || info.type === 'secret') return;
-      this.openMap();
+      if (!e.repeat) this.openMap();
     };
     this.input.keyboard.addCapture('TAB');
     this.input.keyboard.on('keydown-TAB', mapKey);
@@ -153,15 +161,26 @@ export class RoomScene extends Phaser.Scene {
       this.input.keyboard.off('keydown-TAB', mapKey);
       this.releasePauseKeys?.();
     });
-    music.play(info.boss ? 'boss' : 'battle');   // 同一首已经在播（从上一间走过来）就接着放，不重头开始
+    music.setFocus(1);
+    music.environment(!info.fight || info.level === 3 ? 'fireplace' : info.level >= 4 ? 'vault' : 'field');
+    music.play(info.boss ? 'boss' : 'battle');
+    const quiet = () => music.setFocus(0.38);
+    const restore = () => music.setFocus(this.cleared && info.fight ? 0.48 : 1);
+    this.events.on('pause', quiet);
+    this.events.on('resume', restore);
+    this.events.once('shutdown', () => {
+      this.events.off('pause', quiet);
+      this.events.off('resume', restore);
+    });
     this.cameras.main.fadeIn(250, 18, 13, 10);
     bus.emit(EV.ROOM_ENTER, { index: info.index, level: info.level, room: info.room, boss: info.boss, type: info.type });
 
-    // 开场顺序：章节字卡（每关第一间）→ 首领登场对白 → 开打
+    // 开场顺序：章节字卡与路线图（每关第一间）→ 首领登场对白 → 开打
     const steps = [];
-    if (info.depth === 0 && info.type !== 'secret' && !this.registry.get('chapterShown' + info.level + ':' + run.roomIndex)) {
-      this.registry.set('chapterShown' + info.level + ':' + run.roomIndex, true);
+    if (info.depth === 0 && info.type !== 'secret' && this.registry.get('chapterShown') !== info.level) {
+      this.registry.set('chapterShown', info.level);
       steps.push((next) => this.openScene('Chapter', { level: info.level }, next));
+      steps.push((next) => this.openScene('Map', { arrival: true }, next));
     }
     if ((info.type === 'guard' || info.boss) && CONFIG.story.BOSS_TALK[info.level]) {
       steps.push((next) => this.openScene('Dialogue', { lines: CONFIG.story.BOSS_TALK[info.level] }, next));
@@ -199,11 +218,7 @@ export class RoomScene extends Phaser.Scene {
       p.prevPosition.copy(pos);
     }
     const player = this.ctx.player;
-    player.attackBufT = 0;
-    player.attackArmed = false;
-    player.secondaryQueued = false;
-    player.dodgeQueued = false;
-    player.lanternQueued = false;
+    player.clearBuffer();
     player.body.body.setVelocity(0, 0);
     const blocked = [...held].map((code) => this.input.keyboard.keys[code]).filter(Boolean);
     this.pauseHeld = new Set(blocked.map((k) => k.keyCode));
@@ -266,7 +281,7 @@ export class RoomScene extends Phaser.Scene {
     music.tick(dt, this.ctx);   // 动态音乐：怪越近越急促（顿帧时也照常平滑）
     // 顿帧：只让敌人停住（不更新、速度清零），主角照常移动和攻击，物理世界不暂停，免得连续命中时走路一卡一卡
     const ctx = this.ctx;
-    const frozen = this.hitstop > 0;
+    const frozen = this.hitstop > 0 || this.dying; // 死亡演出时整个房间停住
     if (frozen) this.hitstop -= dt;
 
     ctx.player.update(dt);
@@ -276,7 +291,7 @@ export class RoomScene extends Phaser.Scene {
     }
     // 原地删掉已销毁的怪（保持数组引用不变）
     for (let i = ctx.enemies.length - 1; i >= 0; i--) if (!ctx.enemies[i].body.active) ctx.enemies.splice(i, 1);
-    for (const g of [ctx.groups.playerShots, ctx.groups.enemyShots]) {
+    if (!this.dying) for (const g of [ctx.groups.playerShots, ctx.groups.enemyShots]) {
       for (const s of g.getChildren().slice()) s.tick?.(edt);
     }
     ctx.room.update(dt);
@@ -330,6 +345,7 @@ export class RoomScene extends Phaser.Scene {
     const h = run.heal(CONFIG.route.clearHeal);
     if (h > 0) floatText(this, p.x, p.y - 50, '+' + Math.round(h), '#7fd46b');
     if (run.passives?.roomPumpkins) run.addPumpkins(run.passives.roomPumpkins);
+    music.setFocus(info.boss || run.isLastRoom ? 0 : 0.48);
     bus.emit(EV.ROOM_CLEARED, { index: info.index, boss: info.boss });
     if (info.boss || run.isLastRoom) {
       run.kingDown = true;
@@ -461,7 +477,10 @@ export class RoomScene extends Phaser.Scene {
     this.openScene('Choice', { mode, ...data }, done);
   }
 
-  openMap() { this.openScene('Map', {}); }
+  openMap() {
+    if (!this.started || this.overlay || this.leaving || this.ctx.player.dead || this.ctx.info.type === 'secret') return;
+    this.openScene('Map', {});
+  }
 
   /**
    * 结算界面叠在房间上面（房间暂停，看得见）。mode：'cards' 卡牌三选一 + 重抽；'perks' 只出行为卡；'slots' 老虎机；'deck' 隐藏房间的全部卡牌。
@@ -483,7 +502,7 @@ export class RoomScene extends Phaser.Scene {
         this.scene.resume();
         this.overlay = false;
         const p = this.ctx.player;
-        if (p) { p.attackArmed = false; p.secondaryQueued = false; p.lanternQueued = false; p.dodgeQueued = false; }
+        p?.clearBuffer();
         done?.(result);
       },
     });

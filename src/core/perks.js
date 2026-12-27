@@ -116,8 +116,11 @@ export function setupPerks(scene) {
   });
 
   // ---------- Thick Skin：被打时身边的怪受伤 ----------
-  listen(scene, EV.PLAYER_HURT, () => {
-    if (!has('thick')) return;
+  // 不在受伤当下结算：怪是在自己的 think() 里咬到主角的，当场把它打死会让它这一帧剩下的代码读到已销毁的物理体，
+  // 抛错后 Phaser 主循环直接停掉（游戏定格）。记一笔，等本帧怪物都更新完，在 update() 里结算。
+  let thickPending = false;
+  listen(scene, EV.PLAYER_HURT, () => { if (has('thick')) thickPending = true; });
+  const thickSkin = () => {
     const p = ctx.player, R = cells(P.thick.radius);
     let any = false;
     for (const en of ctx.enemies) {
@@ -127,10 +130,11 @@ export function setupPerks(scene) {
       any = true;
     }
     if (any) burst(scene, p.x, p.y, 0xb07ad8, 10);
-  });
+  };
 
   return {
     update(dt) {
+      if (thickPending) { thickPending = false; thickSkin(); }
       // 南瓜灯：倒计时，最后闪白，炸开打周围的怪
       for (let i = lanterns.length - 1; i >= 0; i--) {
         const l = lanterns[i];

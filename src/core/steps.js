@@ -1,4 +1,4 @@
-// 主角的走路脚步声（素材文件，不是合成音，切片见 tools/build-steps.mjs）。
+// 主角的走路脚步声（素材文件，不是合成音，切片见 tools/audio/prepare-night.py）。
 //
 // 和 weapons/common.js、boss/sfx.js 一样直接用裸 WebAudio，不用 Phaser 的 Sound：
 // 一次落脚要能叠着上一次的余音放，还要单独控制每一次的速度和音量，Phaser 的一个 Sound 实例做不到。
@@ -48,24 +48,28 @@ function clip(key) {
 }
 
 /** 预热：进房间时先把脚步解码好，第一步就能出声 */
-export function warmSteps() {
+function surface(level) { return level >= 3 ? CONFIG.audio.steps.stone : CONFIG.audio.steps.keys; }
+
+export function warmSteps(level = 1) {
   if (!ready()) return;
-  for (const key of CONFIG.audio.steps.keys) clip(key);
+  for (const key of surface(level)) clip(key);
 }
 
 let lastKey = '', lastAt = -9;
-let order = [];
+let order = [], lastSurface;
 
 /**
  * 走一步。由 ActorView 在走路动画的落脚相位回调（见 core/actor-view.js）。
  * @param {number} walkRate 走路动画当前的播放倍率（1 = CONFIG.anim.refSpeed 的移速）
  */
-export function playStep(walkRate = 1) {
+export function playStep(walkRate = 1, level = 1) {
   const cfg = CONFIG.audio?.steps;
   if (!cfg || !ready()) return;
   const now = actx.currentTime;
   if (now - lastAt < (cfg.minGap ?? 0.08)) return;
-  const keys = cfg.keys.filter((k) => audioInfo(k));
+  const pool = surface(level);
+  if (lastSurface !== pool) { order = []; lastSurface = pool; }
+  const keys = pool.filter((k) => audioInfo(k));
   if (!keys.length) return;
   // 挑一个素材：洗牌轮着用，保证连着两步不会是同一个
   if (!order.length) {
@@ -78,7 +82,7 @@ export function playStep(walkRate = 1) {
   }
   const key = order.pop();
   const c = clip(key);
-  if (!c?.buf) { warmSteps(); return; }   // 还没解码好：这一步先不出声
+  if (!c?.buf) { warmSteps(level); return; }   // 还没解码好：这一步先不出声
 
   const rate = Math.max(0.6, Math.min(2, cfg.baseRate * walkRate * (1 + (Math.random() * 2 - 1) * (cfg.rateRandom ?? 0))));
   const gain = 1 + (Math.random() * 2 - 1) * (cfg.volumeRandom ?? 0);

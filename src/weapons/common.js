@@ -198,7 +198,12 @@ const SFX = {
 export const playWeaponSfx = (weapon, kind) => play('weapon', (t) => {
   const key = { sword: 'swing_sword', axe: 'swing_heavy', hammer: 'slam_hammer', bow: 'shot_bow', staff: 'cast_staff' }[weapon];
   // 飞斧要保留旋转的振幅调制，短挥斧素材不能代替飞行声。
-  if (!(weapon === 'axe' && kind === 'throw') && key && sample(t, key)) return;
+  if (weapon === 'axe' && kind === 'throw') {
+    if (sample(t, 'gust', { rate: 1.45 })) {
+      sample(t + 0.105, 'swing_heavy', { rate: 1.39, vol: 0.52 });
+      return;
+    }
+  } else if (key && sample(t, key)) return;
   (SFX[weapon] || SFX.sword)(t, kind);
 });
 

@@ -6,7 +6,7 @@
 // 左右换向时横向收窄再展开（翻纸片）；开了 dust 的角色落脚扬土；fxRot 让身体绕中心转（主角翻滚）。
 import Phaser from 'phaser';
 import { cells, CONFIG } from '../config/index.js';
-import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand, idleAnim, rollAnim } from './assets.js';
+import { tex, imageInfo, walkAnim, animInfo, attackAnim, attackHand, idleAnim, rollAnim, deathAnim } from './assets.js';
 import { playFx } from './fx-anim.js';
 
 export const DEPTH = { ground: -1000, obstacleLow: -10, shadow: -5, hud: 10000, overlay: 20000 };
@@ -49,8 +49,18 @@ export class ActorView {
     /** Boss 招式由状态机指定贴图和帧，优先于走路、待机。 */
     this.poseKey = null;
     this.poseFrame = null;
-    /** 绕身体中心的额外旋转（弧度），主角翻滚用 */
+    /** 绕身体中心的额外旋转（弧度），主角翻滚用；rotPivot 是转动中心离脚底的高度（画布边长的比例） */
     this.fxRot = 0;
+    this.rotPivot = 0.42;
+    /** 出招时身体跟着武器的位移（像素）和转角（弧度），由主角每帧设置，见 CONFIG.anim.attackLunge */
+    this.poseOffX = 0;
+    this.poseOffY = 0;
+    this.poseRot = 0;
+    /** 换帧过渡：第二张立绘显示上一张图，叠在当前图上面淡出（见 CONFIG.anim.blend）。lastFrame 记上一帧显示的是哪张图 */
+    this.blend = scene.add.sprite(0, 0, '__DEFAULT').setVisible(false);
+    this.blendT = 0;
+    this.blendDur = 0;
+    this.lastFrame = null;
     /** 翻滚帧（美术 v4）：null = 不在翻滚；0～3 = 显示翻滚动画第几帧（收身、滚 A、滚 B、落地），由 player 按翻滚进度驱动 */
     this.rollFrame = null;
     // 手感层的状态：前倾角、上一帧是否在走、转身计时、果冻弹簧（jy 竖直拉伸量、jv 速度）、走到第几步
@@ -198,7 +208,7 @@ export class ActorView {
     if (!this.lying) {
       sy *= 1 + this.jy;
       sx *= 1 - this.jy * 0.8;
-      rot += this.lean + this.hitRot;
+      rot += this.lean + this.hitRot + this.poseRot;
     }
     if (this.turnT > 0) {
       this.turnT -= dt;
@@ -206,10 +216,10 @@ export class ActorView {
     }
     this.sprite.setFlipX(this.facing < 0);
     const jx = this.jitter ? (Math.random() - 0.5) * 2 * this.jitter : 0;
-    let px = x + jx + this.fxOffX + this.hitOffX, py = y + oy + this.fxOffY + this.hitOffY;
+    let px = x + jx + this.fxOffX + this.hitOffX + this.poseOffX, py = y + oy + this.fxOffY + this.hitOffY + this.poseOffY;
     if (this.fxRot) {
       // 绕身体中心转：立绘原点在脚底，把原点挪到「中心转过 fxRot 之后脚底该在的位置」
-      const H = this.canvasPx * 0.42;
+      const H = this.canvasPx * this.rotPivot;
       px += -Math.sin(this.fxRot) * H;
       py += -H + Math.cos(this.fxRot) * H;
     }
@@ -219,6 +229,38 @@ export class ActorView {
     this.sprite.setDepth(y);
     if (this.shadow) this.shadow.setPosition(x, y);
     if (this.flashUntil && this.scene.time.now >= this.flashUntil) { this.flashUntil = 0; this._applyTint(); }
+    this.updateBlend(dt);
+  }
+
+  /**
+   * 换帧过渡：这一帧换了图，就把上一张图放到过渡立绘上，叠在当前图上面从不透明淡到透明；
+   * 过渡立绘的位置、缩放、转角、闪白每帧跟着当前图走。转身（左右翻转变了）不过渡，交给翻纸片效果。
+   */
+  updateBlend(dt) {
+    const s = this.sprite, b = this.blend, key = s.texture.key, fr = s.frame.name, last = this.lastFrame;
+    this.lastFrame = { key, fr, flip: s.flipX };
+    const ms = last && (last.key !== key || last.fr !== fr) && last.flip === s.flipX && !this.lying ? this.blendMs(last.key !== key, key) : 0;
+    if (ms > 0) {
+      b.setTexture(last.key, last.fr);
+      this.blendT = this.blendDur = ms / 1000;
+    } else if (this.blendT > 0) this.blendT -= dt;
+    if (this.blendT <= 0 || this.lying || !s.visible) { b.setVisible(false); return; }
+    b.setVisible(true).setPosition(s.x, s.y).setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY)
+      .setRotation(s.rotation).setFlipX(s.flipX).setDepth(s.depth + 0.01).setAlpha(s.alpha * (this.blendT / this.blendDur));
+    if (s.tintFill) b.setTintFill(s.tintTopLeft);
+    else if (s.isTinted) b.setTint(s.tintTopLeft);
+    else b.clearTint();
+  }
+
+  /** 换到 key 这张图时过渡多久（毫秒）。同一条走路、待机动画往下走一帧按帧时长的比例算，其余按 poseMs */
+  blendMs(newSheet, key) {
+    const B = CONFIG.anim.blend;
+    if (!B) return 0;
+    const info = animInfo(key), a = this.sprite.anims;
+    const looping = !newSheet && info && (info.kind === 'walk' || info.kind === 'idle') && a.isPlaying && a.currentAnim?.key === key;
+    if (!looping) return B.poseMs || 0;
+    const frameMs = 1000 / (a.currentAnim.frameRate * (a.timeScale || 1));
+    return frameMs * (info.kind === 'idle' ? B.idle || 0 : B.walk?.[info.frames] ?? 0);
   }
 
   /**
@@ -332,9 +374,27 @@ export class ActorView {
     this._recoilTween = this.scene.tweens.add({ targets: this, hitRot: 0, hitOffX: 0, hitOffY: 0, duration: H.recoilMs, ease: 'Quad.Out' });
   }
 
+  /**
+   * 死亡帧（11/05）：显示死亡四帧的第 f 帧（0 受击、1 倒下、2 躺地、3 灯灭），之后 update 不再换帧、不再转身体。
+   * 没有死亡图返回 false（调用方退回 lieDown）
+   */
+  deathPose(f) {
+    const key = deathAnim(this.baseKey);
+    if (!key) return false;
+    this.lying = true;
+    this.blend.setVisible(false);
+    this.attackFrame = null;
+    this.rollFrame = null;
+    this.fxRot = 0;
+    this.sprite.anims.stop();
+    this.sprite.setRotation(0).setTexture(key, Math.min(f, animInfo(key).frames - 1));
+    return true;
+  }
+
   /** 原地躺下（死亡） */
   lieDown() {
     this.lying = true;
+    this.blend.setVisible(false);
     this.sprite.anims.stop();
     this.sprite.setTexture(this.texKey);
     this.scene.tweens.add({ targets: this.sprite, angle: 90 * this.facing, duration: 350, ease: 'Bounce.Out' });
@@ -347,12 +407,14 @@ export class ActorView {
 
   setVisible(v) {
     this.sprite.setVisible(v);
+    if (!v) this.blend.setVisible(false);
     if (this.shadow) this.shadow.setVisible(v);
   }
 
   destroy() {
     this.scene.tweens.killTweensOf(this);
     this.sprite.destroy();
+    this.blend.destroy();
     if (this.shadow) this.shadow.destroy();
   }
 }

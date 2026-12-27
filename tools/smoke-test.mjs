@@ -23,20 +23,27 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
 
-// 数一下走路脚步声：脚步是「直接接到 GainNode 上的短素材」（武器音效是先过滤波器的合成音）
+// Trace only decoded footstep files. Other effects are now also short WAV samples.
 await page.addInitScript(() => {
   window.__steps = 0;
-  const link = new WeakMap();
-  const origConnect = AudioNode.prototype.connect;
-  AudioNode.prototype.connect = function (dst, ...rest) {
-    if (this instanceof AudioBufferSourceNode) link.set(this, dst);
-    return origConnect.apply(this, [dst, ...rest]);
+  const raw = new WeakSet(), decoded = new WeakSet();
+  const read = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = async function () {
+    const data = await read.call(this);
+    if (/\/step_(dirt|stone)_\d+\.wav(?:\?|$)/.test(this.url)) raw.add(data);
+    return data;
   };
-  const origStart = AudioBufferSourceNode.prototype.start;
-  AudioBufferSourceNode.prototype.start = function (...a) {
-    const dst = link.get(this), dur = this.buffer ? this.buffer.duration : 0;
-    if (dst instanceof GainNode && dur > 0 && dur < 0.35) window.__steps++;
-    return origStart.apply(this, a);
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = function (data, ...args) {
+    const done = decode.call(this, data, ...args);
+    if (raw.has(data)) done.then(buf => decoded.add(buf), () => {});
+    return done;
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    const result = start.apply(this, args);
+    if (decoded.has(this.buffer)) window.__steps++;
+    return result;
   };
 });
 
@@ -63,7 +70,7 @@ async function dismissStory() {
   await sleep(300);
   for (let i = 0; i < 30; i++) {
     const k = await sceneKey();
-    if (k !== 'Chapter' && k !== 'Dialogue') break;
+    if (!['Chapter', 'Dialogue', 'Map'].includes(k)) break;
     await sleep(k === 'Chapter' ? 800 : 200);
     await page.keyboard.press('Space');
     await sleep(250);
@@ -156,7 +163,8 @@ try {
   await waitScene('Intro');
   await sleep(2200);
   await shot('01b-intro');
-  check(await evalDev(() => window.__dev.game.scene.getScene('Intro').children.list.some((o) => o.type === 'Text' && o.text.length > 10)), '开场故事有旁白字幕');
+  // 中文字幕一个字顶英文好几个字母，2.2 秒打出来的字数少，门槛按中文算
+  check(await evalDev(() => window.__dev.game.scene.getScene('Intro').children.list.some((o) => o.type === 'Text' && o.text.length > 4)), '开场故事有旁白字幕');
   await page.keyboard.press('Escape');
   await waitScene('Room');
   await dismissStory();
@@ -182,6 +190,7 @@ try {
   log('清单里的动画：', anims.length ? anims.join(', ') : '（无，全部单图 + 弹跳）');
 
   // 2. 移动（同时检查动画：清单里有 hero_walk 就该在播走路动画，没有就是单图 + 弹跳）
+  await evalDev(() => { window.__steps = 0; });
   const s0 = await state();
   await setKeys(['d']); await sleep(400);
   const view = await evalDev(() => {
@@ -214,7 +223,7 @@ try {
   check(Math.hypot(s1.p.x - s0.p.x, s1.p.y - s0.p.y) > 60, `WASD 移动：(${s0.p.x | 0},${s0.p.y | 0}) → (${s1.p.x | 0},${s1.p.y | 0})`);
   // 上面走了大约 1 秒，脚步声应该响过几次（没声音说明落脚事件或素材加载断了）
   const steps = await evalDev(() => window.__steps);
-  check(steps > 0, `走路有脚步声（这一秒响了 ${steps} 声）`);
+  check(steps > 0, `走路有脚步声（移动期间播放了 ${steps} 声）`);
   await shot('03-moved');
 
   // 3. 打怪
@@ -338,10 +347,10 @@ try {
   }
   await setKeys([]);
   await waitScene('GameOver');
-  await sleep(300);
+  await sleep(1800); // 11/05 新死亡画面：按钮 1.2 秒后淡入，「回到地窖」在右边
   await shot('09-gameover');
   check(true, '主角死亡 → GAME OVER');
-  await clickGame(480, 504);
+  await clickGame(620, 520);
   await waitScene('Cellar');
   check(true, '返回地窖营地');
   await evalDev(() => { window.__dev.run.mode = 'normal'; });

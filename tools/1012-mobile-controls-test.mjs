@@ -36,6 +36,18 @@ async function tap(p, id = 3) { await down(id, p); await wait(80); await up(id);
 const point = (selector) => page.locator(selector).evaluate((element) => {
   const r = element.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 });
+async function tapGame(x, y) {
+  const r = await page.locator('canvas').boundingBox();
+  await tap({x: r.x + r.width * x / 960, y: r.y + r.height * y / 640});
+}
+async function enterChapter(tab) {
+  await tab.waitForFunction(() => window.__dev?.scene() === 'Chapter', null, {timeout:60000});
+  await tab.waitForTimeout(1050);
+  if (tab === page) await tapGame(480, 360); else await tab.keyboard.press('Space');
+  await tab.waitForFunction(() => __dev.scene() === 'Map');
+  if (tab === page) await tapGame(825, 586); else await tab.keyboard.press('Enter');
+  await tab.waitForFunction(() => __dev.scene() === 'Room' && __dev.ctx().enemies.length > 0);
+}
 const player = () => page.evaluate(() => ({ x: __dev.ctx().player.x, aim: __dev.ctx().player.aim,
   moving: __dev.game.scene.getScene('Room').touchInput.mx, throwing: __dev.game.scene.getScene('Room').touchInput.throwId,
   shots: window.__axeThrows.length, preview: __dev.game.scene.getScene('Room').touchInput.aimPreview.commandBuffer.length }));
@@ -43,7 +55,7 @@ const axeReady = () => page.waitForFunction(() => __dev.ctx().player.weapon?.id 
   __dev.ctx().player.weapon.state === 'hand' && __dev.ctx().player.weapon.cd <= 0);
 try {
   await page.goto(base + '?level=1&god=1', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__dev?.scene() === 'Room', null, { timeout: 60000 });
+  await enterChapter(page);
   // Keep control fixtures out of combat: otherwise test throws can clear the room
   // and open a reward overlay while a returning axe is still being inspected.
   await page.evaluate(() => __dev.goto('treasure'));
@@ -153,7 +165,7 @@ try {
   await tap(await point('[data-control="switch"]')); await wait(400);
   assert(await page.locator('[data-control="throw"]').isVisible(), 'Switch button selects axe and reveals its aiming control');
 
-  await page.goto(base + '?god=1', { waitUntil: 'domcontentloaded' });
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__dev?.scene() === 'Title', null, { timeout: 60000 }); await wait(1300);
   const start = await page.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
@@ -163,18 +175,28 @@ try {
   assert(await page.evaluate(() => !document.fullscreenElement || (document.fullscreenElement.id === 'game' &&
     document.fullscreenElement.contains(document.querySelector('canvas')))), 'Touch START uses a fullscreen container that includes the canvas and side rails');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => __dev.scene() === 'Room', null, { timeout: 60000 });
+  await enterChapter(page);
+  await tapGame(710, 32);
+  await page.waitForFunction(() => __dev.scene() === 'Map');
+  assert(await page.evaluate(() => __dev.game.textures.exists('route_night') && __dev.game.scene.isPaused('Room')),
+    'Normal launch shows the illustrated map and tapping the HUD pauses combat');
+  await page.screenshot({ path: output + '/map.png' });
+  await tapGame(825, 586);
+  await page.waitForFunction(() => __dev.scene() === 'Room' && !__dev.ctx().scene.overlay);
   assert(await page.evaluate(() => !document.fullscreenElement || document.fullscreenElement.contains(document.querySelector('#touch-controls'))),
     'Fullscreen keeps the black rail controls visible and inside its element');
 
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 960 } });
   const desktopPage = await desktop.newPage();
   await desktopPage.goto(base + '?level=1&god=1', { waitUntil: 'domcontentloaded' });
-  await desktopPage.waitForFunction(() => window.__dev?.scene() === 'Room', null, { timeout: 60000 });
+  await enterChapter(desktopPage);
   assert(await desktopPage.locator('#touch-controls').count() === 0 &&
     !await desktopPage.evaluate(() => document.documentElement.classList.contains('touch-mode')), 'Desktop keeps its full canvas and has no touch controls');
   const desktopX = await desktopPage.evaluate(() => __dev.ctx().player.x);
-  await desktopPage.keyboard.down('d'); await desktopPage.waitForTimeout(400); await desktopPage.keyboard.up('d');
+  await desktopPage.keyboard.down('d');
+  try {
+    await desktopPage.waitForFunction(x => __dev.ctx().player.x > x + 5, desktopX, { timeout: 5000 });
+  } finally { await desktopPage.keyboard.up('d'); }
   assert(await desktopPage.evaluate((x) => __dev.ctx().player.x > x, desktopX), 'Desktop keyboard movement remains working');
   await desktop.close();
   assert(errors.length === 0, 'No console or JavaScript errors');

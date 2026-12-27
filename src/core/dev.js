@@ -1,3 +1,4 @@
+import { slotSfx } from '../ui/slot-sfx.js';
 // 调试开关（网址参数），给开发和子 agent 验收用，正式游玩不影响。
 //   ?level=2  直接从第 2 关开始；?boss=1 直接进 Boss 房（?boss=15 进去时南瓜王只剩 15% 血，见下面）
 //   ?god=1    主角不掉血
@@ -16,6 +17,7 @@
 //   __dev.stepsMix(0.1)        实时改脚步声的音量（试混音用，刷新后恢复 config/audio.js 的值）
 //   __dev.slotMix(0.3)         实时改老虎机音效的音量（同上）
 //   __dev.music.state()        看背景音乐状态（当前曲目、危险度、playbackRate）；__dev.music.setDanger(1) 直接试最急促
+//   __dev.i18nMissing()       中文模式下哪些英文还没翻译（见 core/i18n.js、config/zh.js）
 //   __dev.tuner()              看 tuner-paste.js 的导入到底生效了没有、哪些字段没生效
 //   __dev.run / __dev.ctx() / __dev.CONFIG  看本局状态、房间上下文、数值
 //
@@ -35,6 +37,7 @@ import { music } from './music.js';
 import { sfx } from './sfx.js';
 import { bossSfx } from '../boss/sfx.js';
 import { playWeaponSfx } from '../weapons/common.js';
+import { missing as i18nMissing, setLang } from './i18n.js';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
@@ -47,7 +50,7 @@ const bossPct = q.has('boss') ? (bossArg > 1 ? Math.min(100, bossArg) : 100) : q
 
 export const DEV = {
   // ?level=2 从第 2 关第 1 间开始；?boss=1 直接进 Boss 房（旧的 ?room=9 也算 Boss 房，?room=4～8 换算成关）
-  level: q.has('level') ? Math.max(1, Math.min(3, parseInt(q.get('level'), 10) || 1)) : q.has('room') ? Math.min(3, Math.ceil((parseInt(q.get('room'), 10) || 1) / 3)) : 0,
+  level: q.has('level') ? Math.max(1, Math.min(CONFIG.levels.length, parseInt(q.get('level'), 10) || 1)) : q.has('room') ? Math.min(CONFIG.levels.length, Math.ceil((parseInt(q.get('room'), 10) || 1) / 3)) : 0,
   /** 0 = 不进 Boss 房；1～100 = 直接进 Boss 房，南瓜王起始血量百分比 */
   boss: bossPct,
   god: q.get('god') === '1',
@@ -55,6 +58,8 @@ export const DEV = {
   secret: q.has('secret') && q.get('secret') !== '0',
   debug: q.get('debug') === '1',
 };
+/** 用调试网址开的局：不写局内存档，也不清掉已有的（core/run-save.js） */
+export const DEV_RUN = !!(DEV.level || DEV.boss || DEV.secret || DEV.god);
 
 /**
  * 房间建好之后调用（只对 ?boss= 生效）：把南瓜王的起始血量调成指定百分比。
@@ -82,6 +87,9 @@ export function installDev(game) {
     scene: () => game.scene.getScenes(true).find((scene) => scene.scene.key !== 'AssetWarmup')?.scene.key,
     ctx: () => roomScene()?.ctx,
     anims: animKeys,
+    /** 中文模式下还没翻译到的英文；__dev.lang('zh') 切语言（刷新当前画面才看得到） */
+    i18nMissing: () => [...i18nMissing],
+    lang: setLang,
     killAll() {
       const ctx = roomScene()?.ctx;
       if (!ctx) return 0;
@@ -143,7 +151,7 @@ export function installDev(game) {
       return Object.entries(g).map(([k, v]) => `${k}=${v}`).join('  ');
     },
     /**
-     * 把所有合成音效挨个放一遍（每个间隔 gap 秒），控制台打印正在放哪个。只放名字里含 filter 的：__dev.sfxTest('hit')。
+     * 把事件音效和采样挨个放一遍（每个间隔 gap 秒），控制台打印正在放哪个。只放名字里含 filter 的：__dev.sfxTest('hit')。
      * 要先点一下页面（浏览器不许没交互就出声）。
      */
     sfxTest(filter = '', gap = 0.9) {
@@ -154,7 +162,10 @@ export function installDev(game) {
         ...['skel', 'witch', 'vamp', 'zomb'].map((k) => [`kill:${k}`, () => sfx.kill({ type: k })]),
         ...['roll', 'hurt', 'dead', 'spawn', 'witchCast', 'boneThrow', 'vampHiss', 'lunge', 'groan', 'collapse', 'rise',
           'boom', 'tick', 'puff', 'taunt', 'stun', 'woodHit', 'woodBreak', 'deflect', 'heavy', 'door', 'bell', 'clock',
-          'pumpkin', 'heart', 'chime', 'weaponGet', 'swap', 'catch', 'clear', 'victory'].map((k) => [k, () => sfx[k]()]),
+          'pumpkin', 'heart', 'chime', 'weaponGet', 'swap', 'catch', 'clear', 'victory', 'perfect', 'ignite', 'click', 'page'].map((k) => [k, () => sfx[k]()]),
+        ['sword:alternate', () => playWeaponSfx('sword', 'melee')],
+        ['slot:win', () => slotSfx.win()],
+        ['player:fall', () => sfx.land()],
         ...['chargeWindup', 'chargeGo', 'thud', 'bombThrow', 'bombTick', 'boom', 'stompWindup', 'roar'].map((k) => [`boss:${k}`, () => bossSfx[k](1)]),
       ].filter(([n]) => n.includes(filter));
       list.forEach(([n, fn], i) => setTimeout(() => { console.log('[sfx]', n); fn(); }, i * gap * 1000));

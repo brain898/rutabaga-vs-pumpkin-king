@@ -32,7 +32,7 @@ export const EV = {
   BOSS_INFO: 'boss:info',               // { name }  守门首领 / Boss 的名字（HUD 血条下面显示）
   LANTERN_CHANGED: 'lantern:changed',   // { value, max, full, justFull }  灯笼大招的灯火
   LANTERN_FLARE: 'lantern:flare',       // { x, y }  放出灯笼大招
-  PERFECT_DODGE: 'player:perfect',      // { x, y }  完美翻滚
+  PERFECT_DODGE: 'player:perfect',      // { x, y, chain }  完美翻滚
   SPECIAL_USED: 'player:special',       // { slot, weapon, cd }  武器特技，cd 秒后好
   WAVE: 'room:wave',                    // { wave, total }  第几波怪出来了（从 1 起）
   VICTORY: 'run:victory',               // {}

@@ -9,7 +9,8 @@ import { run } from '../core/run-state.js';
 import { EV, listen } from '../core/events.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { DEPTH } from '../core/actor-view.js';
-import { text, COLORS } from './style.js';
+import { touchMode } from './touch.js';
+import { text, button, COLORS } from './style.js';
 
 // 血条框里面空白区域在图上的位置（量出来的比例）
 const HP_IN = { x0: 0.222, x1: 0.868, y0: 0.59, y1: 0.845 };
@@ -29,7 +30,7 @@ export function createHud(scene) {
   const hpFill = scene.add.graphics();
   const hpText = text(scene, hpRect.x + hpRect.w + 14, hpRect.y + hpRect.h / 2, '', 16, COLORS.text, { ox: 0 });
   const hpBox = add(scene.add.container(hpX, hpY, [hpFrame, hpFill, hpText]));
-  let hpShown = run.hp / run.maxHp(), lastHp = run.hp;
+  let hpShown = run.hp / run.maxHp(), hpTrail = hpShown, trailHold = 0, lastHp = run.hp;
 
   // ---------- 武器格 ----------
   const slots = run.weapons.map((_, i) => {
@@ -49,6 +50,11 @@ export function createHud(scene) {
   pkIcon.setScale(pkBase);
   const pkText = add(text(scene, 902, 33, '', 20, COLORS.orange, { ox: 0 }));
   const info = run.roomInfo;
+  if (info.type !== 'secret') {
+    const map = add(button(scene, 710, 32, touchMode.enabled ? 'Map' : 'Map [Tab]', () => scene.openMap(), 110, 38));
+    map.setName('route-button');
+    map.on('pointerdown', (_pointer, _x, _y, event) => event.stopPropagation());
+  }
   add(text(scene, 790, 33, `${info.level}-${info.room}`, 16, COLORS.dim));
 
   // ---------- 午夜时钟（改版 v3）：表盘 + 「10:42 PM」，最后 warn 秒变红闪；Boss 房不显示 ----------
@@ -97,8 +103,35 @@ export function createHud(scene) {
   const LX = 34 + run.weapons.length * 54 + 14, LY = 610;
   const lanGlow = add(scene.add.circle(LX, LY, 26, 0xffd36b, 0)).setDepth(D);
   const lanG = add(scene.add.graphics()).setDepth(D + 1);
-  const lanKey = add(text(scene, LX, LY + 1, 'Q', 15, COLORS.dim)).setDepth(D + 2);
-  if (scene.touchInput) lanKey.setText('');
+  const lamp = add(scene.add.image(LX, LY, 'lantern_icon')).setDepth(D + 2);
+  lamp.setScale(39 / lamp.width);
+  const lanKey = add(text(scene, LX + 17, LY + 15, touchMode.enabled ? '' : 'Q', 13, COLORS.dim)).setDepth(D + 3);
+  const chain = add(text(scene, LX + 57, LY, '', 16, COLORS.gold)).setDepth(D + 2);
+  const windows = scene.add.graphics().setDepth(D - 2);
+  function drawWindows() {
+    const p = scene.ctx.player;
+    windows.clear();
+    const active = p && !p.dead && !scene.cleared;
+    chain.setVisible(active && p.perfectChain > 0);
+    if (!active) return;
+    if (p.perfectChain) chain.setText('×' + p.perfectChain);
+    // A short blue arc refills at the feet. Gold drains during the guaranteed crit.
+    const arc = (r, ratio, color) => {
+      const a = Math.PI * 0.21, b = Math.PI * 0.79;
+      windows.lineStyle(5, 0x24141a, 0.82).beginPath().arc(p.x, p.y, r, a, b).strokePath();
+      windows.lineStyle(3, color, 1).beginPath().arc(p.x, p.y, r, a, a + (b - a) * ratio).strokePath();
+    };
+    if (p.dodgeCd > 0) arc(p.radius + 10, Math.max(0.001, 1 - p.dodgeCd / CONFIG.dodge.cd), 0x99e5ff);
+    if (p.critLeft > 0) arc(p.radius + 16, p.critLeft / CONFIG.perfect.crit, 0xffd36b);
+  }
+  listen(scene, EV.PERFECT_DODGE, ({ chain: n }) => {
+    scene.tweens.add({ targets: chain, scale: { from: 1.5, to: 1 }, duration: 230, ease: 'Back.Out' });
+    if (n >= 2) {
+      const slot = slots[run.activeSlot];
+      const flash = add(scene.add.circle(slot.x, slot.y, 24).setStrokeStyle(3, 0xffdf82)).setDepth(D + 3);
+      scene.tweens.add({ targets: flash, radius: 36, alpha: 0, duration: 350, onComplete: () => flash.destroy() });
+    }
+  });
   function drawSpecials() {
     cdG.clear();
     const ws = scene.ctx?.player?.weapons || [];
@@ -114,14 +147,11 @@ export function createHud(scene) {
     lanG.clear();
     lanG.fillStyle(0x1d140f, 0.9).fillCircle(LX, LY, 19);
     // 里面的火：按灯火多少从下往上涨（画成一组横条，圆内裁切）
-    const h = 34 * k;
-    for (let y = LY + 17; y > LY + 17 - h; y -= 2) {
-      const dy = y - LY, half = Math.sqrt(Math.max(0, 17 * 17 - dy * dy));
-      lanG.fillStyle(full ? 0xffd36b : 0xff9a2e, full ? 1 : 0.85).fillRect(LX - half, y - 2, half * 2, 2);
-    }
-    lanG.lineStyle(3, full ? 0xfff0b0 : 0x8a5a32, 1).strokeCircle(LX, LY, 20);
-    if (!full) lanG.lineStyle(3, 0xffb35a, 0.9).beginPath().arc(LX, LY, 23, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
-    lanKey.setColor(full ? '#1a1020' : COLORS.dim);
+    lamp.setAlpha(0.48 + k * 0.52);
+    lanG.lineStyle(3, 0x75462d).strokeCircle(LX, LY, 22);
+    if (k > 0) lanG.lineStyle(3, full ? 0xffef9e : 0xffac42).beginPath()
+      .arc(LX, LY, 22, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
+    lanKey.setColor(full ? COLORS.gold : COLORS.text);
     lanGlow.setFillStyle(0xffd36b, full ? 0.25 + 0.2 * Math.sin(scene.time.now / 160) : 0);
   }
   listen(scene, EV.LANTERN_CHANGED, (e) => {
@@ -133,9 +163,19 @@ export function createHud(scene) {
     const max = run.maxHp(), k = Math.max(0, Math.min(1, hpShown));
     const low = run.hp / max < LOW_HP && run.hp > 0;
     const blink = low ? 0.55 + 0.45 * Math.sin(scene.time.now / 90) : 1;
-    hpFill.clear().fillStyle(0x3a0d12, 1).fillRect(hpRect.x, hpRect.y, hpRect.w, hpRect.h);
-    hpFill.fillStyle(low ? 0xff4d5e : 0xd93a4a, blink).fillRect(hpRect.x, hpRect.y, hpRect.w * k, hpRect.h);
-    if (low) hpFill.lineStyle(2, 0xffffff, 0.35 * (1 - blink) + 0.1).strokeRect(hpRect.x, hpRect.y, hpRect.w, hpRect.h);
+    // 11/05 美术精修：凹槽底 + 掉血残影（浅橙，停一下再追上）+ 主体（上亮下暗两层）+ 顶部高光线 + 末端亮边
+    const { x, y, w, h } = hpRect, fw = w * k;
+    hpFill.clear().fillStyle(0x24070b, 1).fillRect(x, y, w, h);
+    hpFill.fillStyle(0x000000, 0.35).fillRect(x, y, w, h * 0.3);
+    if (hpTrail > k) hpFill.fillStyle(0xffc27a, 0.85).fillRect(x, y, w * Math.min(1, hpTrail), h);
+    if (fw > 0) {
+      hpFill.fillStyle(low ? 0xff4d5e : 0xd23545, blink).fillRect(x, y, fw, h);
+      hpFill.fillStyle(low ? 0xff8a96 : 0xf0606c, blink).fillRect(x, y, fw, h * 0.45);
+      hpFill.fillStyle(0x7a1420, 0.55 * blink).fillRect(x, y + h * 0.78, fw, h * 0.22);
+      hpFill.fillStyle(0xffffff, 0.35 * blink).fillRect(x + 1, y + 1, Math.max(0, fw - 2), 1.2);
+      if (k < 1) hpFill.fillStyle(0xffe0c0, 0.8).fillRect(x + fw - 1.5, y, 1.5, h);
+    }
+    if (low) hpFill.lineStyle(2, 0xffffff, 0.35 * (1 - blink) + 0.1).strokeRect(x, y, w, h);
     hpText.setText(`${Math.ceil(run.hp)}/${Math.round(max)}`);
     hpText.setColor(low ? '#ff9aa4' : COLORS.text);
   }
@@ -180,6 +220,7 @@ export function createHud(scene) {
   listen(scene, EV.HP_CHANGED, (e) => {
     const hp = e?.hp ?? run.hp;
     if (hp < lastHp - 0.01) {
+      trailHold = 0.35;
       scene.tweens.add({ targets: hpBox, x: { from: hpX - 5, to: hpX }, duration: 260, ease: 'Elastic.Out' });
       scene.tweens.add({ targets: hpBox, y: { from: hpY + 3, to: hpY }, duration: 200 });
     }
@@ -206,9 +247,12 @@ export function createHud(scene) {
     const goal = Math.max(0, Math.min(1, run.hp / run.maxHp()));
     hpShown += (goal - hpShown) * Math.min(1, dt * 12);
     if (Math.abs(goal - hpShown) < 0.002) hpShown = goal;
+    // 掉血残影：先停 0.35 秒，再追上；回血时直接跟上
+    if (hpTrail > hpShown) { if ((trailHold -= dt) <= 0) hpTrail = Math.max(hpShown, hpTrail - dt * 0.6); } else hpTrail = hpShown;
     drawHp();
     drawSpecials();
     drawLantern();
+    drawWindows();
     clock?.draw();
     if (boss.on) {
       boss.shown += (boss.target - boss.shown) * Math.min(1, dt * 14);

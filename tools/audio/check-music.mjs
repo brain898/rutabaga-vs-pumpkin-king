@@ -63,13 +63,14 @@ async function waitFor(fn, timeout = 15000, what = '条件') {
 /** 点标题画面的开始按钮（也顺便触发音频解锁） */
 async function startGame(url) {
   await page.goto(url);
-  await waitFor(async () => (await sceneKey()) === 'Title', 15000, '标题场景');
-  const p = await page.evaluate(() => {
-    const c = document.querySelector('canvas').getBoundingClientRect();
-    return { x: c.left + (480 / 960) * c.width, y: c.top + (520 / 640) * c.height };
-  });
-  await page.mouse.click(p.x, p.y);
-  await waitFor(async () => (await sceneKey()) === 'Room', 15000, '房间场景');
+  await waitFor(async () => ['Room', 'Chapter', 'Dialogue'].includes(await sceneKey()));
+  await page.mouse.click(40, 40);
+  await sleep(1050);
+  for (let i = 0; i < 20 && ['Chapter', 'Dialogue', 'Map'].includes(await sceneKey()); i++) {
+    await page.keyboard.press('Space');
+    await sleep(320);
+  }
+  await waitFor(async () => await sceneKey() === 'Room' && await page.evaluate(() => window.__dev.ctx()?.enemies.length));
 }
 
 /** 在页面里量一段循环缓冲：两端静音、接缝跳变、最后一圈接缝处有没有空隙 */
@@ -129,7 +130,7 @@ const measure = (id) => page.evaluate(async (id) => {
 
 try {
   // ---------- 普通战斗房 ----------
-  await startGame(base + '?god=1');
+  await startGame(base + '?level=1&god=1');
   await waitFor(async () => (await state()).tracks.battle.ready, 20000, '战斗曲解码');
   await sleep(400);
   let s = await state();
@@ -168,8 +169,8 @@ try {
   await advance(0.9);
   const near = await state();
   check(near.danger > 0.6, `小怪贴脸时危险度升到 ${near.danger}（原本 ${calm.danger}）`);
-  check(near.rate > calm.rate + 0.03, `playbackRate 跟着升：${calm.rate} → ${near.rate}（playbackRate 同时改速度和音高）`);
-  check(near.rate <= 1.061, `升幅是「一点点」：最高 ${near.rate}（配置上限 1.06）`);
+  check(near.rate === 1 && calm.rate === 1, '敌人靠近时保持原调');
+  check(near.gain > calm.gain && near.gain <= 1.21, '危险度只轻微提高配乐响度');
 
   await page.evaluate(() => { window.__dev.game.scene.getScene('Room').cleared = true; window.__dev.killAll(); });
   await advance(0.35);
@@ -195,9 +196,7 @@ try {
   check((await state()).track === 'battle', '下一关继续播放 battle');
 
   // ---------- 切场景 ----------
-  await page.goto(base + '?room=9&god=1');
-  await waitFor(async () => (await sceneKey()) === 'Room', 15000, 'Boss 房');
-  await page.mouse.click(700, 500);   // 第一次交互解锁音频
+  await startGame(base + '?boss=1&god=1');
   await waitFor(async () => (await state()).tracks.boss.ready, 20000, 'Boss 曲解码');
   await waitFor(async () => (await state()).track === 'boss', 8000, 'Boss 曲开播');
   s = await state();

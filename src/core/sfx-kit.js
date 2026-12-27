@@ -19,6 +19,8 @@ const last = {};
 const curves = new WeakMap();
 
 const clips = new Map();
+const variants = new Map();
+const pitched = new Set(['clear_fanfare', 'defeat', 'victory', 'bell', 'perfect']);
 /** 首次解锁就并行解码；失败也缓存，战斗时不反复请求坏文件。 */
 export function warmSamples(ctx = sfxContext()) {
   if (!ctx) return Promise.resolve();
@@ -40,13 +42,18 @@ onAudioReady((ctx) => { warmSamples(ctx); });
 /** 采样走当前 play 的组输出，返回 false 时由调用方放原合成音。 */
 export function sample(t, key, { vol = 1, rate = 1, pan = 0 } = {}) {
   if (!C || CONFIG.audio?.sfx?.useSamples === false) return false;
+  if (!offline && (key === 'swing_sword' || key === 'hit_sword') && clips.get('sfx_' + key + '_b')?.buf) {
+    const alt = !variants.get(key);
+    variants.set(key, alt);
+    if (alt) key += '_b';
+  }
   const fullKey = key.startsWith('sfx_') ? key : `sfx_${key}`;
   const buf = clips.get(fullKey)?.buf;
   if (!buf) { if (!offline) warmSamples(C); return false; }
   try {
     const src = C.createBufferSource(), g = C.createGain();
     src.buffer = buf;
-    src.playbackRate.value = rate * rnd(0.04);
+    src.playbackRate.value = rate * (pitched.has(key) ? 1 : rnd(0.052));
     g.gain.value = vol * (CONFIG.audio?.sfx?.samples?.[fullKey.slice(4)] ?? 1);
     src.connect(g);
     let out = g;

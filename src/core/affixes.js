@@ -10,6 +10,7 @@ import { tex, imageInfo } from './assets.js';
 import { DEPTH } from './actor-view.js';
 import { makeShot, outOfRoom } from '../enemies/common.js';
 import { RENDER_SCALE } from './screen.js';
+import { t, lang } from './i18n.js';
 
 /** 把一只怪整体放大 k 倍（碰撞半径、立绘、阴影） */
 export function resizeEnemy(e, k) {
@@ -50,7 +51,8 @@ export function makeElite(e, ids, scaleUp = true) {
   e.aura = scene.add.ellipse(e.x, e.y + e.radius * 0.8, e.radius * 3.2, e.radius * 1.2).setStrokeStyle(3, col, 0.85).setDepth(DEPTH.obstacleLow + 2);
   scene.tweens.add({ targets: e.aura, alpha: 0.45, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   if (!e.champion) {
-    const name = ids.map((id) => A[id].label).join(' ') + ' ' + CONFIG.monsters[e.type].name;
+    const sep = lang === 'zh' ? '' : ' '; // 逐词拼的名字整句查不到表，一个词一个词翻
+    const name = [...ids.map((id) => t(A[id].label)), t(CONFIG.monsters[e.type].name)].join(sep);
     e.nameTag = scene.add.text(e.x, e.y, name, {
       fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#ffe0a0',
       stroke: '#1a1020', strokeThickness: 3, resolution: RENDER_SCALE,

@@ -7,6 +7,7 @@ import { music } from '../core/music.js';
 import { getContext, bus } from '../core/audio.js';
 import { text, COLORS } from './style.js';
 import { touchMode, touchHitArea } from './touch.js';
+import { t } from '../core/i18n.js';
 
 const SEEN_KEY = 'rutabaga.introSeen';
 
@@ -33,7 +34,7 @@ const TYPE_CPS = 38;        // 打字机每秒几个字
 const HOLD_MS = 3400;       // 一行打完后停多久自动翻页
 const PANEL_MS = 13000;     // 推镜时长（比一页停留时间长，翻页前镜头一直在动）
 const VOICE_VOL = 0.9;      // 旁白音量（素材已统一到 -16 LUFS）
-const VOICE_TAIL_MS = 1100; // 旁白读完后停多久再翻页
+const VOICE_TAIL_MS = 580; // 旁白读完后停多久再翻页
 
 // 旁白缓存：解码一次，重看开场不再下载
 const voiceBufs = [];
@@ -121,6 +122,7 @@ export function buildIntro(scene, { onDone }) {
     holdTimer?.remove();
     stopVoice();
     // An early skip waits for textures; Room starts music when it can actually run.
+    music.setFocus(1);
     if (scene.registry.get('gameAssetsReady')) music.play('battle');
     cam.fadeOut(380, 0, 0, 0);
     cam.once('camerafadeoutcomplete', onDone);
@@ -128,6 +130,7 @@ export function buildIntro(scene, { onDone }) {
 
   /** 打字机：有旁白时在语音时长的 85% 内打完，和读的速度对上 */
   const typeLine = (line, voiceSec) => {
+    line = t(line); // 逐字显示半截句子查不到表，先整句翻译
     caption.setText('');
     scene.tweens.killTweensOf(hint);
     hint.setAlpha(0);

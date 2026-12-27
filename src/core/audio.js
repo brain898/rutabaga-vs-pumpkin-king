@@ -21,7 +21,14 @@ function create() {
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   master = ctx.createGain();
   master.gain.value = c.master ?? 1;
-  master.connect(ctx.destination);
+  // Final safety stage also catches simultaneous music, narration and SFX peaks.
+  const ceiling = ctx.createDynamicsCompressor();
+  ceiling.threshold.value = -4;
+  ceiling.knee.value = 3;
+  ceiling.ratio.value = 16;
+  ceiling.attack.value = 0.002;
+  ceiling.release.value = 0.14;
+  master.connect(ceiling).connect(ctx.destination);
   for (const [name, vol] of [['music', c.music ?? 1], ['sfx', c.sfx?.volume ?? 1]]) {
     const g = ctx.createGain();
     g.gain.value = vol;
@@ -70,7 +77,7 @@ export function sfxOut(name, vol = 1) {
  * 没交互过返回 null（浏览器不许出声，建了也会在控制台报警）。
  */
 export function sfxContext() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx.state === 'closed' ? null : ctx; }
+  if (ctx) { if (!document.hidden && ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx.state === 'closed' ? null : ctx; }
   const active = typeof navigator !== 'undefined' && navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
   return active ? unlock() : null;
 }
@@ -129,7 +136,7 @@ export function installAudioUnlock() {
     window.addEventListener(ev, () => unlock(), opts);
   }
   // 从后台切回来时，浏览器可能把 context 挂起，顺手恢复
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend().catch(() => {}); else resume(); });
 }
 
 /** 音量（运行时改，例如设置界面、M 键静音）：name 传 'master' / 'music' / 'sfx' */

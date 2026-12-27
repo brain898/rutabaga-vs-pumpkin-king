@@ -1,9 +1,12 @@
+import { sfx } from '../core/sfx.js';
 // 开始、死亡、通关画面。负责人：子 agent E。文字来自美术与故事设计 v1 第五节、v2 第九节。
 import Phaser from 'phaser';
 import { TUNER_STATUS } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { text, button, COLORS } from './style.js';
+import { panel } from './kit.js';
 import { touchMode, touchHitArea, requestTouchFullscreen } from './touch.js';
+import { lang, setLang } from '../core/i18n.js';
 
 /** 柔光贴图（中心白、边缘透明），标题画面的月光、灯光、火星、萤火虫都用它，按需上色 */
 function glowTexture(scene) {
@@ -41,8 +44,8 @@ function vignetteTexture(scene) {
   return key;
 }
 
-/** 标题画面的「开始」按钮：深色描边的南瓜橙胶囊，外圈一层呼吸的光 */
-function startButton(scene, x, y, onClick) {
+/** 标题画面的「开始」按钮：深色描边的南瓜橙胶囊，外圈一层呼吸的光。sub：标签下面的一行小字（继续时显示存档在哪） */
+function startButton(scene, x, y, onClick, labelStr = 'START', sub = null) {
   const w = 236, h = 58;
   const glow = scene.add.image(0, 2, glowTexture(scene)).setDisplaySize(w + 140, h + 90).setTint(0xff8a1e).setBlendMode('ADD').setAlpha(0.35);
   const g = scene.add.graphics();
@@ -55,18 +58,24 @@ function startButton(scene, x, y, onClick) {
     g.fillStyle(0xffffff, hover ? 0.35 : 0.22).fillRoundedRect(-w / 2 + 22, -h / 2 + 7, w * 0.4, 6, 3);
   };
   draw(false);
-  const label = text(scene, 0, 1, 'START', 28, '#fff4dc').setStroke('#3a1406', 6);
-  const c = scene.add.container(x, y, [glow, g, label]).setSize(w, h).setInteractive({ useHandCursor: true });
+  const label = text(scene, 0, sub ? -7 : 1, labelStr, sub ? 24 : 28, '#fff4dc').setStroke('#3a1406', 6);
+  const parts = [glow, g, label];
+  if (sub) parts.push(text(scene, 0, 16, sub, 12, '#ffe2b0').setStroke('#3a1406', 4));
+  const c = scene.add.container(x, y, parts).setSize(w, h).setInteractive({ useHandCursor: true });
   touchHitArea(c);
   scene.tweens.add({ targets: glow, alpha: 0.7, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   c.on('pointerover', () => { draw(true); scene.tweens.add({ targets: c, scale: 1.06, duration: 120, ease: 'Quad.Out' }); });
   c.on('pointerout', () => { draw(false); scene.tweens.add({ targets: c, scale: 1, duration: 120, ease: 'Quad.Out' }); });
-  c.on('pointerdown', onClick);
+  c.on('pointerdown', () => { sfx.click(); onClick(); });
   return c;
 }
 
-/** 标题画面。onStart 时由场景开始新的一局 */
-export function buildTitle(scene, { onStart, onStory }) {
+/**
+ * 标题画面。onStart 时由场景开始新的一局。
+ * saved：有没打完的一局（core/run-save.js 的 peek()）时大按钮是「继续」（onContinue），下面多一个「重新开始」，点两下才放弃存档。
+ * onLang：右上角切换语言后由场景重开标题画面。
+ */
+export function buildTitle(scene, { onStart, onStory, saved, onContinue, onLang }) {
   const glow = glowTexture(scene);
   const hasArt = scene.textures.exists('title_bg');
   // 主视觉：慢慢推近的整张背景（主角在左下，南瓜王在右上的南瓜堆上）。缺图时退回第 1 关地面
@@ -127,18 +136,35 @@ export function buildTitle(scene, { onStart, onStory }) {
 
   // 开始：只触发一次，先闪一下橙光再淡出
   let started = false;
-  const go = () => {
+  const go = (fn = onStart) => {
     if (started) return;
     requestTouchFullscreen(scene);
     started = true;
     scene.cameras.main.flash(180, 255, 170, 80);
     scene.cameras.main.fadeOut(260, 18, 13, 10);
-    scene.cameras.main.once('camerafadeoutcomplete', onStart);
+    scene.cameras.main.once('camerafadeoutcomplete', fn);
   };
-  const btn = startButton(scene, LX, 522, go).setAlpha(0);
+  const resume = saved && onContinue;
+  const main = resume ? () => go(onContinue) : () => go();
+  const btn = startButton(scene, LX, 522, main, resume ? 'CONTINUE' : 'START', resume ? `Saved: Chapter ${saved.level} · Room ${saved.room}` : null).setAlpha(0);
   scene.tweens.add({ targets: btn, alpha: 1, duration: 400, delay: 800 });
+  // 有存档时：「重新开始」第一下只提示，第二下才开新局（开新局会清掉存档）
+  const links = [];
+  if (resume) {
+    let armed = false;
+    const fresh = text(scene, LX - 100, 582, 'NEW RUN', 14, COLORS.dim).setInteractive({ useHandCursor: true });
+    touchHitArea(fresh);
+    fresh.on('pointerover', () => !armed && fresh.setColor(COLORS.gold));
+    fresh.on('pointerout', () => !armed && fresh.setColor(COLORS.dim));
+    fresh.on('pointerdown', () => {
+      if (!armed) { armed = true; fresh.setText('Abandon the saved run? Click again').setColor(COLORS.red); return; }
+      go();
+    });
+    links.push(fresh);
+  }
   // 重看开场故事（第一次点 START 会自动放）
-  const story = text(scene, LX, 582, 'WATCH THE STORY', 14, COLORS.dim).setAlpha(0).setInteractive({ useHandCursor: true });
+  const story = text(scene, resume ? LX + 100 : LX, 582, 'WATCH THE STORY', 14, COLORS.dim).setInteractive({ useHandCursor: true });
+  links.push(story);
   touchHitArea(story);
   story.on('pointerover', () => story.setColor(COLORS.gold));
   story.on('pointerout', () => story.setColor(COLORS.dim));
@@ -148,7 +174,25 @@ export function buildTitle(scene, { onStart, onStory }) {
     scene.cameras.main.fadeOut(260, 0, 0, 0);
     scene.cameras.main.once('camerafadeoutcomplete', onStory);
   });
-  scene.tweens.add({ targets: story, alpha: 1, duration: 600, delay: 1100 });
+  links.forEach((l) => l.setAlpha(0));
+  scene.tweens.add({ targets: links, alpha: 1, duration: 600, delay: 1100 });
+
+  // 右上角切换语言：当前语言亮，点另一个切过去，标题画面重开
+  if (onLang) {
+    const opts = [['en', 'English'], ['zh', '中文']];
+    let x = 944;
+    for (const [id, name] of opts.slice().reverse()) {
+      const on = lang === id;
+      const l = text(scene, x, 22, name, 15, on ? COLORS.gold : COLORS.dim, { ox: 1 });
+      x -= l.width + 18;
+      if (on) continue;
+      l.setInteractive({ useHandCursor: true });
+      touchHitArea(l);
+      l.on('pointerover', () => l.setColor(COLORS.text));
+      l.on('pointerout', () => l.setColor(COLORS.dim));
+      l.on('pointerdown', () => { if (started) return; started = true; setLang(id); onLang(); });
+    }
+  }
 
   // 底部操作说明条
   scene.add.rectangle(480, 626, 960, 28, 0x0a0610, 0.72);
@@ -166,31 +210,107 @@ export function buildTitle(scene, { onStart, onStory }) {
   tn.forEach(([msg, color], i) => text(scene, 8, 606 - i * 16, msg, 12, color, { ox: 0, oy: 1, wrap: 700 }));
 
   scene.cameras.main.fadeIn(600, 10, 6, 16);
-  scene.input.keyboard.once('keydown-ENTER', go);
+  scene.input.keyboard.once('keydown-ENTER', main);
 }
 
-/** 死亡画面：主角已在房间里躺下（RoomScene），这里叠一层 GAME OVER、本局数据和返回按钮 */
+/**
+ * 死亡画面（11/05 美术精修重做）：房间里的死亡演出收黑之后接这里。
+ * 底是本章的章节图，压暗、褪色、慢慢推近，四周暗角；中间是熄灭的主角（hero_death 最后一帧）躺在一小圈冷光里，偶尔冒一缕烟；
+ * 上面红字标题带一层暗红光晕，本局数据放在木框面板里，下面两个按钮。灰烬从下往上慢慢飘。
+ */
 export function buildGameOver(scene, { onBack, onRetry, stats }) {
-  const shade = scene.add.rectangle(480, 320, 960, 640, 0x0b0606, 0).setDepth(0);
-  scene.tweens.add({ targets: shade, fillAlpha: 0.9, duration: 500 });
-  const title = text(scene, 480, 200, 'GAME OVER', 68, COLORS.red).setAlpha(0).setScale(1.25);
-  scene.tweens.add({ targets: title, alpha: 1, scale: 1, duration: 450, delay: 150, ease: 'Cubic.Out' });
-  const sub = text(scene, 480, 272, "You've been carved.", 26, COLORS.text).setAlpha(0);
-  scene.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 550 });
-  if (stats) {
-    const lines = [`Chapter ${stats.level} · Room ${stats.room}`, `Monsters defeated: ${stats.kills}`];
-    const st = text(scene, 480, 330, lines.join('\n'), 18, COLORS.dim).setAlpha(0).setLineSpacing(8);
-    scene.tweens.add({ targets: st, alpha: 1, duration: 400, delay: 800 });
-    if (stats.embers != null) {
-      const em = text(scene, 480, 384, `+${stats.embers} embers brought home`, 20, COLORS.orange).setAlpha(0);
-      scene.tweens.add({ targets: em, alpha: 1, duration: 400, delay: 1000 });
-    }
+  const cam = scene.cameras.main;
+  cam.fadeIn(700, 0, 0, 0);
+  // ---------- 底图 ----------
+  const bgKey = tex(scene, `chapter_${stats?.level || 1}`, 'chapter_1', 'title_bg', 'ground_level1');
+  const bi = imageInfo(bgKey) || { w: 960, h: 640 };
+  const cover = Math.max(960 / bi.w, 640 / bi.h);
+  const bg = scene.add.image(480, 320, bgKey).setScale(cover * 1.08).setTint(0x4a3a44).setAlpha(0.85);
+  scene.tweens.add({ targets: bg, scale: cover * 1.16, duration: 14000, ease: 'Sine.Out' });
+  scene.add.image(480, 320, overVignette(scene)).setDisplaySize(980, 660);
+  const glowKey = glowTexture(scene);
+
+  // ---------- 灰烬 ----------
+  for (let i = 0; i < 26; i++) {
+    const a = scene.add.image(Math.random() * 960, 660, glowKey).setScale(0.04 + Math.random() * 0.05)
+      .setTint(Math.random() < 0.7 ? 0xff9a4a : 0x9a8a90).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+    const loop = (first) => {
+      a.setPosition(Math.random() * 960, 650 + Math.random() * 40).setAlpha(0);
+      scene.tweens.add({
+        targets: a, y: 120 + Math.random() * 300, x: a.x + (Math.random() - 0.5) * 160,
+        alpha: { from: 0, to: 0.25 + Math.random() * 0.45 }, duration: 6000 + Math.random() * 5000,
+        delay: first ? Math.random() * 6000 : 0, ease: 'Sine.InOut', yoyo: false, onComplete: () => loop(false),
+      });
+    };
+    loop(true);
   }
-  const retry = button(scene, 480, 440, 'Try Again (R)', () => onRetry?.(), 260).setAlpha(0);
-  const btn = button(scene, 480, 504, 'Back to the Cellar', onBack, 260).setAlpha(0);
-  scene.tweens.add({ targets: [retry, btn], alpha: 1, duration: 300, delay: 1000 });
+
+  // ---------- 熄灭的主角 ----------
+  const heroY = 300;
+  const pool = scene.add.image(480, heroY - 6, glowKey).setDisplaySize(300, 110).setTint(0x7a90c0).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: pool, alpha: 0.32, duration: 1200, delay: 300 });
+  scene.add.ellipse(480, heroY, 150, 26, 0x000000, 0.45);
+  const dk = scene.anims.exists('hero_death') || scene.textures.exists('hero_death') ? 'hero_death' : null;
+  const hero = dk ? scene.add.image(480, heroY + 4, dk, 3) : scene.add.image(480, heroY, tex(scene, 'hero')).setAngle(90);
+  hero.setOrigin(0.5, dk ? 0.97 : 0.5).setScale(150 / hero.height).setAlpha(0);
+  scene.tweens.add({ targets: hero, alpha: 1, duration: 900, delay: 200 });
+  // 偶尔冒一缕烟
+  scene.time.addEvent({
+    delay: 1600, loop: true, startAt: 900, callback: () => {
+      for (let i = 0; i < 4; i++) {
+        const sm = scene.add.image(480 + 10, heroY - 52, glowKey).setScale(0.12).setTint(0x8a8090).setAlpha(0);
+        scene.tweens.add({
+          targets: sm, delay: i * 160, y: heroY - 120 - Math.random() * 30, x: sm.x + (Math.random() - 0.5) * 30,
+          scale: 0.32 + Math.random() * 0.12, alpha: { from: 0.35, to: 0 }, duration: 1600, ease: 'Sine.Out', onComplete: () => sm.destroy(),
+        });
+      }
+    },
+  });
+
+  // ---------- 标题 ----------
+  const halo = scene.add.image(480, 112, glowKey).setDisplaySize(560, 170).setTint(0xb0202e).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: halo, alpha: 0.45, duration: 800, delay: 150 });
+  scene.tweens.add({ targets: halo, alpha: 0.28, duration: 1800, delay: 950, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  const title = text(scene, 480, 112, 'GAME OVER', 68, '#ff5d6c').setAlpha(0).setScale(1.25).setShadow(0, 4, '#000000', 8, true, true);
+  scene.tweens.add({ targets: title, alpha: 1, scale: 1, duration: 500, delay: 150, ease: 'Cubic.Out' });
+  const sub = text(scene, 480, 178, "You've been carved.", 24, COLORS.text).setAlpha(0);
+  scene.tweens.add({ targets: sub, alpha: 0.9, duration: 500, delay: 600 });
+
+  // ---------- 本局数据 ----------
+  if (stats) {
+    const box = [panel(scene, 480, 402, 480, 124, { frame: 9 })];
+    const where = text(scene, 480, 384, `Chapter ${stats.level} · Room ${stats.room}`, 18, COLORS.gold);
+    const kills = text(scene, 480, 414, `Monsters defeated: ${stats.kills}`, 16, COLORS.dim);
+    box.push(where, kills);
+    if (stats.embers != null) {
+      where.setY(372);
+      kills.setY(400);
+      box.push(text(scene, 480, 430, `+${stats.embers} embers brought home`, 17, COLORS.orange));
+    }
+    box.forEach((o, i) => { o.setAlpha(0); scene.tweens.add({ targets: o, alpha: 1, y: { from: o.y + 10, to: o.y }, duration: 420, delay: 850 + i * 90, ease: 'Cubic.Out' }); });
+  }
+  const retry = button(scene, onRetry ? 340 : 480, 520, 'Try Again (R)', () => onRetry?.(), 250).setAlpha(0);
+  const btn = button(scene, onRetry ? 620 : 480, 520, 'Back to the Cellar', onBack, 250).setAlpha(0);
+  if (!onRetry) retry.setVisible(false);
+  scene.tweens.add({ targets: [retry, btn], alpha: 1, duration: 350, delay: 1200 });
   scene.input.keyboard.once('keydown-ENTER', onBack);
   if (onRetry) scene.input.keyboard.once('keydown-R', onRetry);
+}
+
+/** 死亡画面的四周暗角：中心半透明，越往外越黑 */
+function overVignette(scene) {
+  const key = 'over_vignette';
+  if (scene.textures.exists(key)) return key;
+  const c = scene.textures.createCanvas(key, 480, 320);
+  const ctx = c.getContext();
+  const g = ctx.createRadialGradient(240, 150, 60, 240, 160, 300);
+  g.addColorStop(0, 'rgba(6,3,8,0.15)');
+  g.addColorStop(0.6, 'rgba(6,3,8,0.6)');
+  g.addColorStop(1, 'rgba(6,3,8,0.97)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 480, 320);
+  c.refresh();
+  return key;
 }
 
 /** 结尾图底部压暗：字幕和本局数据压在上面 */

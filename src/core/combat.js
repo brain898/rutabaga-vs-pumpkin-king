@@ -24,7 +24,7 @@ export function hitTarget(target, base, opts = {}) {
   if (!target || !target.hittable) return null;
   // Deep Roots（根系套装）：被减速、定身的怪多吃伤害
   if (target.isEnemy && target.slowT > 0 && run.hasSet('root')) base *= 1 + CONFIG.families.root.dmg / 100;
-  const r = rollDamage(base, opts.enh, !!target.scene && run.critUntil > target.scene.time.now);
+  const r = rollDamage(base, opts.enh, target.scene?.ctx?.player?.critLeft > 0);
   target.takeHit(r.amount, { ...opts, crit: r.crit });
   if (target.isEnemy && target.scene && !opts.noStop) hitstop(target.scene, r.crit ? 0.06 : 0.035);
   return r;

@@ -39,8 +39,9 @@ export function setupLantern(scene) {
       return false;
     }
     casting = L.windup;
+    sfx.ignite();
     p.dodgeInv = Math.max(p.dodgeInv, L.windup + 0.3);
-    p.perfectUsed = true; // 聚光时挨的打不算完美翻滚
+    // 灯笼不改变已有翻滚的判定窗口。
     p.view.squash(0.8, 1.25, L.windup * 1000);
     const glow = softGlow(scene, p.x, p.y - p.radius, cells(2), 0xffd36b, 0.2).setDepth(DEPTH.hud - 60);
     scene.tweens.add({ targets: glow, alpha: 0.9, displayWidth: cells(4), displayHeight: cells(4), duration: L.windup * 1000, ease: 'Quad.In', onComplete: () => glow.destroy() });
@@ -82,17 +83,26 @@ export function setupLantern(scene) {
   /** 完美翻滚：子弹时间、金色字、一段时间必定暴击、充灯火 */
   function perfect() {
     const p = ctx.player, P = CONFIG.perfect;
-    run.critUntil = scene.time.now + P.crit * 1000;
-    run.addLantern(L.gain.perfect);
+    const chain = ++p.perfectChain;
+    p.critLeft = P.crit;
+    if (chain >= 2 && p.weapon) {
+      const w = p.weapon;
+      if (w.id === 'axe') {
+        if (w.state !== 'hand') w.pickup();
+        else w.cd = 0;
+      } else w.scd = 0;
+    }
+    run.addLantern(L.gain.perfect + (chain >= 3 ? P.chainBonus : 0));
     scene.slowmo?.(P.dur, P.scale);
-    floatText(scene, p.x, p.y - 74, 'PERFECT!', '#ffd36b');
+    const reward = chain >= 3 ? 'Skill + fuel' : chain === 2 ? 'Skill ready' : 'PERFECT!';
+    floatText(scene, p.x, p.y - 74, reward, '#ffd36b');
     const ring = scene.add.circle(p.x, p.y, p.radius).setStrokeStyle(4, 0xffd36b).setDepth(DEPTH.hud - 60);
     scene.tweens.add({ targets: ring, radius: cells(1.6), alpha: 0, duration: 380, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
     // 屏幕四周一圈淡蓝，提示时间变慢了
     const tint = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x6a8ad8, 0.16).setDepth(DEPTH.hud - 210);
     scene.tweens.add({ targets: tint, alpha: 0, delay: P.dur * 700, duration: P.dur * 300 + 100, onComplete: () => tint.destroy() });
-    sfx.deflect?.();
-    bus.emit(EV.PERFECT_DODGE, { x: p.x, y: p.y });
+    sfx.perfect(chain);
+    bus.emit(EV.PERFECT_DODGE, { chain, x: p.x, y: p.y });
   }
 
   return {

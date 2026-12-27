@@ -1,4 +1,5 @@
-// 老虎机音效（WebAudio 合成，不用素材文件）。写法参考 boss/sfx.js 和 06-代码/1009-打击感演示.html。
+// 木制转轮以短采样为主，解码前使用合成兜底。
+import { play, sample } from '../core/sfx-kit.js';
 // 手感按「木制机械」来配这套美术：拉杆是棘轮咔哒＋落底的闷响，卷轴转动是密集的咔哒（转得越久越稀），
 // 停下是一记木箱闷响（三个卷轴音高逐个抬高）；中奖是钢片琴式的上行三音，三个一样的再长一截，
 // 没中是下行的泄气声，正好配画面上冒的那股烟。
@@ -8,7 +9,7 @@ import { sfxContext, sfxOut, noiseBuffer } from '../core/audio.js';
 
 let actx = null, master = null, noiseBuf = null;
 /** 卷轴咔哒之间至少隔这么久（秒）：三个卷轴叠起来不至于糊成一阵蜂鸣 */
-const TICK_GAP = 0.025;
+const TICK_GAP = 0.05;
 let lastTick = -9;
 
 /** 中奖用的音符（Hz）：D5 F#5 A5 D6，一个明亮的大三和弦 */
@@ -67,6 +68,12 @@ function chime(t, freq, vol = 0.22) {
   tone(t, 0.3, 'sine', freq * 2, freq * 2, vol * 0.35, 0.006);
 }
 
+function cue(key, rate = 1, vol = 1) {
+  let ok = false;
+  play('ui', t => { ok = sample(t, key, { rate, vol: vol * CONFIG.audio.slot.volume * 2 }); });
+  return ok;
+}
+
 export const slotSfx = {
   /**
    * 预热：进结算界面时先建好 AudioContext 和噪声缓冲。
@@ -79,6 +86,7 @@ export const slotSfx = {
 
   /** 拉杆投币：一枚币的轻响 → 棘轮咔哒往下走 → 到底一记闷响 */
   lever() {
+    if (cue('door', 1.6)) return;
     if (!ready()) return;
     const t = actx.currentTime;
     noise(t, 0.05, 'highpass', 4200, 2600, 0.22, 1.0);
@@ -98,6 +106,7 @@ export const slotSfx = {
     const t = actx.currentTime;
     if (t - lastTick < TICK_GAP) return;
     lastTick = t;
+    if (cue('tick', 1.36 + reel * 0.1, 0.45)) return;
     const f = [1250, 1520, 1820][reel % 3] * (0.94 + Math.random() * 0.12);
     noise(t, 0.02, 'highpass', 5000, 3200, 0.05, 0.8);
     tone(t, 0.03, 'square', f, f * 0.82, 0.035);
@@ -105,6 +114,7 @@ export const slotSfx = {
 
   /** 一个卷轴停下：木箱闷响 + 一声咔哒。音高逐个抬高，三个停完有往上走的感觉 */
   reelStop(i = 0) {
+    if (cue('wood', 0.84 + i * 0.16)) return;
     if (!ready()) return;
     const k = 1 + i * 0.09;
     const t = actx.currentTime;
@@ -115,6 +125,7 @@ export const slotSfx = {
 
   /** 中两个：上行三音（D5 F#5 A5） */
   win() {
+    if (cue('coins')) return;
     if (!ready()) return;
     const t = actx.currentTime;
     [NOTE.D5, NOTE.FS5, NOTE.A5].forEach((f, i) => chime(t + i * 0.085, f, 0.27));
@@ -123,6 +134,7 @@ export const slotSfx = {
 
   /** 三个一样：更长的号角（快速上行 + 收尾和弦 + 一层亮闪闪的扫频） */
   jackpot() {
+    if (cue('clear_fanfare')) { cue('coins'); return; }
     if (!ready()) return;
     const t = actx.currentTime;
     tone(t, 0.4, 'sine', 130, 45, 0.5);
@@ -136,6 +148,7 @@ export const slotSfx = {
 
   /** 没中：下行的泄气声，配画面上冒的那股烟。锯齿波本身峰值低，音量要比别的音效开得大 */
   lose() {
+    if (cue('seeds', 0.73)) return;
     if (!ready()) return;
     const t = actx.currentTime;
     tone(t, 0.2, 'sawtooth', 300, 205, 0.26);

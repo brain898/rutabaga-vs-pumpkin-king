@@ -66,7 +66,7 @@ try {
   releaseCold();
   await page.evaluate(() => window.__kit.warmSamples());
   const loaded = await page.evaluate(() => window.__kit.sampleState());
-  check(Object.keys(loaded).length === 15 && Object.values(loaded).every((s) => s === 'ready'), '首次解锁后全部15个素材解码成功');
+  check(Object.keys(loaded).length === 42 && Object.values(loaded).every((s) => s === 'ready'), '首次解锁后全部42个素材解码成功');
 
   const measured = await page.evaluate(async (calibrate) => {
     const cfg = window.__dev.CONFIG.audio.sfx, kit = window.__kit, sfx = window.__sfx;
@@ -147,8 +147,12 @@ try {
   // HMR 可能重载，保证后续依然在同一测试页，音量以测量值为准。
   await page.evaluate((gains) => { Object.assign(window.__dev.CONFIG.audio.sfx.samples, gains); }, measured.gains);
   await page.waitForTimeout(1100);
-  const startPoint = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width * 572 / 960, y: r.top + r.height * 522 / 640 }; });
-  await page.mouse.click(startPoint.x, startPoint.y);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => ['Room', 'Chapter'].includes(window.__dev.scene()));
+  await page.waitForTimeout(1100);
+  if (await page.evaluate(() => window.__dev.scene() === 'Chapter')) await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__dev.scene() === 'Map');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__dev.scene() === 'Room' && window.__dev.ctx()?.enemies.length);
   await page.waitForTimeout(700);
   await page.evaluate(() => {
@@ -189,9 +193,9 @@ try {
   });
   check(synth, 'useSamples=false 不播放素材，受伤和出招恢复合成');
   await page.evaluate(() => { window.__dev.CONFIG.audio.sfx.useSamples = true; window.__sampleStarts = {}; window.__dev.sfxTest('', 0.18); });
-  await page.waitForTimeout(12000);
+  await page.waitForTimeout(13500);
   const audition = await page.evaluate(() => ({ ...window.__sampleStarts }));
-  check(Object.keys(audition).length === 15, '__dev.sfxTest() 实际播到全部15个素材');
+  check(Object.keys(loaded).every(k => audition[k]), '__dev.sfxTest 覆盖全部已解码采样 ' + Object.keys(loaded).filter(k => !audition[k]));
   // Phaser 软件渲染较吃内存，关闭第一个页面再做失败测试，避免两个游戏同时驻留。
   await page.close();
   // 新页面模拟音频解码失败，用坏 WAV 响应避免把预期网络错误混进控制台验收。

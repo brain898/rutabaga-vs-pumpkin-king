@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-05T07:22:45.862Z",
+  "generated": "2026-11-05T10:23:23.331Z",
   "images": {
     "hero": {
       "url": "assets/hero.png",
@@ -1056,6 +1056,14 @@
         ]
       ]
     },
+    "hero_death": {
+      "url": "assets/hero_death.png",
+      "base": "hero",
+      "kind": "death",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frames": 4
+    },
     "hero_idle": {
       "url": "assets/hero_idle.png",
       "base": "hero",
@@ -1370,105 +1378,255 @@
     }
   },
   "audio": {
+    "sfx_bell": {
+      "url": "assets/sfx_bell.wav",
+      "kind": "sfx",
+      "dur": 2.35
+    },
     "sfx_bones_collapse": {
       "url": "assets/sfx_bones_collapse.wav",
       "kind": "sfx",
-      "dur": 0.799
+      "dur": 0.87
+    },
+    "sfx_boom": {
+      "url": "assets/sfx_boom.wav",
+      "kind": "sfx",
+      "dur": 1.43
     },
     "sfx_boss_roar": {
       "url": "assets/sfx_boss_roar.wav",
       "kind": "sfx",
-      "dur": 1.48
+      "dur": 2.2
+    },
+    "sfx_break_wood": {
+      "url": "assets/sfx_break_wood.wav",
+      "kind": "sfx",
+      "dur": 0.74
     },
     "sfx_cast_staff": {
       "url": "assets/sfx_cast_staff.wav",
       "kind": "sfx",
-      "dur": 0.6
+      "dur": 0.908
+    },
+    "sfx_catch": {
+      "url": "assets/sfx_catch.wav",
+      "kind": "sfx",
+      "dur": 0.445
+    },
+    "sfx_chimes": {
+      "url": "assets/sfx_chimes.wav",
+      "kind": "sfx",
+      "dur": 1.33
     },
     "sfx_clear_fanfare": {
       "url": "assets/sfx_clear_fanfare.wav",
       "kind": "sfx",
-      "dur": 1.48
+      "dur": 2.555
+    },
+    "sfx_coins": {
+      "url": "assets/sfx_coins.wav",
+      "kind": "sfx",
+      "dur": 0.7
+    },
+    "sfx_defeat": {
+      "url": "assets/sfx_defeat.wav",
+      "kind": "sfx",
+      "dur": 2.97
+    },
+    "sfx_door": {
+      "url": "assets/sfx_door.wav",
+      "kind": "sfx",
+      "dur": 1.079
+    },
+    "sfx_draw": {
+      "url": "assets/sfx_draw.wav",
+      "kind": "sfx",
+      "dur": 0.335
+    },
+    "sfx_edge": {
+      "url": "assets/sfx_edge.wav",
+      "kind": "sfx",
+      "dur": 0.39
+    },
+    "sfx_fall": {
+      "url": "assets/sfx_fall.wav",
+      "kind": "sfx",
+      "dur": 0.635
+    },
+    "sfx_fire": {
+      "url": "assets/sfx_fire.wav",
+      "kind": "sfx",
+      "dur": 0.62
+    },
+    "sfx_glass": {
+      "url": "assets/sfx_glass.wav",
+      "kind": "sfx",
+      "dur": 0.445
+    },
+    "sfx_growl": {
+      "url": "assets/sfx_growl.wav",
+      "kind": "sfx",
+      "dur": 0.63
+    },
+    "sfx_gust": {
+      "url": "assets/sfx_gust.wav",
+      "kind": "sfx",
+      "dur": 0.87
+    },
+    "sfx_hiss": {
+      "url": "assets/sfx_hiss.wav",
+      "kind": "sfx",
+      "dur": 0.49
+    },
+    "sfx_hit_bow": {
+      "url": "assets/sfx_hit_bow.wav",
+      "kind": "sfx",
+      "dur": 0.315
     },
     "sfx_hit_heavy": {
       "url": "assets/sfx_hit_heavy.wav",
       "kind": "sfx",
-      "dur": 0.48
+      "dur": 0.535
     },
     "sfx_hit_sword": {
       "url": "assets/sfx_hit_sword.wav",
       "kind": "sfx",
-      "dur": 0.48
+      "dur": 0.451
+    },
+    "sfx_hit_sword_b": {
+      "url": "assets/sfx_hit_sword_b.wav",
+      "kind": "sfx",
+      "dur": 0.457
     },
     "sfx_hurt_player": {
       "url": "assets/sfx_hurt_player.wav",
       "kind": "sfx",
-      "dur": 0.468
+      "dur": 0.49
     },
     "sfx_kill_pumpkin": {
       "url": "assets/sfx_kill_pumpkin.wav",
       "kind": "sfx",
-      "dur": 1
+      "dur": 0.706
+    },
+    "sfx_paper": {
+      "url": "assets/sfx_paper.wav",
+      "kind": "sfx",
+      "dur": 0.59
+    },
+    "sfx_parry": {
+      "url": "assets/sfx_parry.wav",
+      "kind": "sfx",
+      "dur": 0.355
+    },
+    "sfx_perfect": {
+      "url": "assets/sfx_perfect.wav",
+      "kind": "sfx",
+      "dur": 1.212
     },
     "sfx_pickup_pumpkin": {
       "url": "assets/sfx_pickup_pumpkin.wav",
       "kind": "sfx",
-      "dur": 0.326
+      "dur": 0.375
     },
     "sfx_player_roll": {
       "url": "assets/sfx_player_roll.wav",
       "kind": "sfx",
-      "dur": 0.286
+      "dur": 0.417
+    },
+    "sfx_seeds": {
+      "url": "assets/sfx_seeds.wav",
+      "kind": "sfx",
+      "dur": 0.642
     },
     "sfx_shot_bow": {
       "url": "assets/sfx_shot_bow.wav",
       "kind": "sfx",
-      "dur": 0.374
+      "dur": 0.49
     },
     "sfx_slam_hammer": {
       "url": "assets/sfx_slam_hammer.wav",
       "kind": "sfx",
-      "dur": 1
+      "dur": 0.645
     },
     "sfx_swing_heavy": {
       "url": "assets/sfx_swing_heavy.wav",
       "kind": "sfx",
-      "dur": 0.418
+      "dur": 0.615
     },
     "sfx_swing_sword": {
       "url": "assets/sfx_swing_sword.wav",
       "kind": "sfx",
-      "dur": 0.341
+      "dur": 0.285
+    },
+    "sfx_swing_sword_b": {
+      "url": "assets/sfx_swing_sword_b.wav",
+      "kind": "sfx",
+      "dur": 0.265
+    },
+    "sfx_tick": {
+      "url": "assets/sfx_tick.wav",
+      "kind": "sfx",
+      "dur": 0.194
+    },
+    "sfx_victory": {
+      "url": "assets/sfx_victory.wav",
+      "kind": "sfx",
+      "dur": 5.75
+    },
+    "sfx_weight": {
+      "url": "assets/sfx_weight.wav",
+      "kind": "sfx",
+      "dur": 0.5
     },
     "sfx_witch_cast": {
       "url": "assets/sfx_witch_cast.wav",
       "kind": "sfx",
-      "dur": 0.8
+      "dur": 1.69
+    },
+    "sfx_wood": {
+      "url": "assets/sfx_wood.wav",
+      "kind": "sfx",
+      "dur": 0.345
     },
     "step_dirt_0": {
       "url": "assets/step_dirt_0.wav",
       "kind": "step",
-      "dur": 0.17
+      "dur": 0.31
     },
     "step_dirt_1": {
       "url": "assets/step_dirt_1.wav",
       "kind": "step",
-      "dur": 0.26
+      "dur": 0.31
     },
     "step_dirt_2": {
       "url": "assets/step_dirt_2.wav",
       "kind": "step",
-      "dur": 0.17
+      "dur": 0.31
     },
     "step_dirt_3": {
       "url": "assets/step_dirt_3.wav",
       "kind": "step",
-      "dur": 0.17
+      "dur": 0.31
     },
     "step_dirt_4": {
       "url": "assets/step_dirt_4.wav",
       "kind": "step",
-      "dur": 0.17
+      "dur": 0.31
+    },
+    "step_stone_0": {
+      "url": "assets/step_stone_0.wav",
+      "kind": "step",
+      "dur": 0.31
+    },
+    "step_stone_1": {
+      "url": "assets/step_stone_1.wav",
+      "kind": "step",
+      "dur": 0.31
+    },
+    "step_stone_2": {
+      "url": "assets/step_stone_2.wav",
+      "kind": "step",
+      "dur": 0.31
     }
   }
 }

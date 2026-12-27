@@ -1,27 +1,12 @@
-// 音乐（公共文件）：无缝循环 + 动态音乐。数值在 config/audio.js，音频总线在 core/audio.js。
-//
-// 为什么不用 Phaser 的 sound / <audio>：
-//   那两套循环播放时，一圈播完到下一圈开始之间会有一小段空隙（HTMLAudio 的已知问题），听感就是「卡顿」。
-//   这里把 mp3 解码成 AudioBuffer，用 AudioBufferSourceNode 的 loop 播放 —— 循环点落在采样上，圈与圈之间没有空隙。
-//
-// 接缝处理（buildLoop）：解码后先剪掉两端的静音（有些浏览器 / 编码器会在两头留补偿样本），
-//   再把结尾 25ms 和开头 25ms 等功率交叉淡化，这样即使原曲结尾和开头不是严丝合缝，循环点也听不出咔哒。
-//
-// 动态音乐（tick）：每帧看「活着的怪离玩家多近」，取最近的那只算成 0～1 的危险度，
-//   靠近时立刻涨、跑远时慢慢退，再映射到 playbackRate = 1 + rateUp × 危险度（同时变快 + 变高，就是「更急促、音高更高一点」）
-//   和一点点音量提升（gainDb）。playbackRate 是 AudioParam，用 setTargetAtTime 平滑，不会有跳变。
-//
-// 用法（RoomScene 已经接好）：
-//   music.preload()        进房间之前先把 mp3 抓下来
-//   music.play('battle')   进房间：'battle' 普通战斗 / 'boss' 南瓜王
-//   music.stop()           离开房间（结算 / 死亡 / 通关 / 回标题）
-//   music.tick(dt, ctx)    每帧，算危险度
+// 两个独立循环声部。配乐随战况改变强弱，环境声随场景更换。
+// 解码完成后再次核对当前场景，防止慢请求把新场景的声音覆盖掉。
 import { CONFIG, cells } from '../config/index.js';
 import { getContext, bus, onAudioReady, audioState } from './audio.js';
 
 /** 曲目运行状态：id → { def, url, bytes, buffer, decoding, sourceDur, error } */
 const tracks = new Map();
 let cur = null;        // 正在播的：{ id, src, fade, tone, def, vol, rate, gain }
+let ambience = null, wantedAmbience = null, focus = 1;
 let danger = 0;        // 平滑后的危险度 0～1
 let wanted = null;     // 想要播的曲目 id（还没解码好就先记着，解码完自动接上）
 
@@ -52,7 +37,7 @@ export function preload(ids = Object.keys(cfg().tracks || {})) {
 
 function fetchTrack(t) {
   if (!t) return Promise.resolve(null);
-  if (t.bytes || t.fetching) return t.fetching || Promise.resolve(t);
+  if (t.buffer || t.bytes || t.fetching) return t.fetching || Promise.resolve(t);
   t.fetching = fetch(t.url)
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -81,9 +66,10 @@ function decodeTrack(t) {
   ctx.decodeAudioData(t.bytes.slice(0))
     .then((buf) => {
       t.decoding = false;
+      t.bytes = t.fetching = null;
       t.sourceDur = buf.duration;
       t.buffer = buildLoop(ctx, buf);
-      if (wanted === t.id) start(t);
+      if ((t.def.ambience ? wantedAmbience : wanted) === t.id) start(t);
     })
     .catch((e) => {
       t.decoding = false;
@@ -160,11 +146,13 @@ function params(def) {
 function start(t) {
   const ctx = getContext();
   if (!ctx || !t || !t.buffer) return false;
-  if (cur && cur.id === t.id) return true;
+  const ambient = !!t.def.ambience;
+  const prev = ambient ? ambience : cur;
+  if (prev?.id === t.id) return true;
   const c = cfg(), p = params(t.def), vol = t.def.volume ?? 1;
   const fade = ctx.createGain();
   fade.gain.value = 0;
-  fade.connect(bus('music'));
+  fade.connect(bus(ambient ? 'sfx' : 'music'));
   const tone = ctx.createGain();
   tone.connect(fade);
   const src = ctx.createBufferSource();
@@ -172,18 +160,20 @@ function start(t) {
   src.loop = true;
   src.loopStart = 0;
   src.loopEnd = t.buffer.duration;
-  const rate = 1 + p.rateUp * danger;
-  const gain = vol * dbGain(p.gainDb * danger);
+  const rate = ambient ? 1 : 1 + p.rateUp * danger;
+  const gain = ambient ? vol : vol * focus * dbGain(p.gainDb * danger);
   src.playbackRate.value = rate;
   tone.gain.value = gain;
   src.connect(tone);
-  const prev = cur;
+  src.onended = () => { src.disconnect(); tone.disconnect(); fade.disconnect(); };
   const now = ctx.currentTime + 0.003;
   src.start(now);
   const sec = prev ? c.switchFade ?? 0.5 : c.fadeIn ?? 0.6;
   fade.gain.setValueAtTime(0, now);
   fade.gain.linearRampToValueAtTime(1, now + sec);
-  cur = { id: t.id, src, fade, tone, def: t.def, vol, rate, gain };
+  const next = { id: t.id, src, fade, tone, def: t.def, vol, rate, gain };
+  if (ambient) ambience = next;
+  else cur = next;
   if (prev) retire(prev, sec);
   return true;
 }
@@ -202,11 +192,29 @@ function retire(c, sec) {
 }
 
 /** 进房间 / 切 Boss：想播哪首。没解码好就先记着，解好了自动接上。 */
+export function environment(id) {
+  wantedAmbience = id;
+  if (!id) {
+    retire(ambience, 0.65);
+    ambience = null;
+    return;
+  }
+  const t = track(id);
+  if (t?.buffer) start(t);
+  else if (t && !t.error) fetchTrack(t);
+}
+
+// 旁白、选卡、暂停和清场时留出动态空间，不改玩家设置。
+export function setFocus(value) {
+  focus = clamp01(value);
+  apply();
+}
+
 export function play(id) {
   const t = track(id);
   wanted = id;
   if (!t || t.error) return false;
-  if (!t.bytes) fetchTrack(t);
+  if (!t.buffer && !t.bytes) fetchTrack(t);
   if (t.buffer) return start(t);
   return false;
 }
@@ -214,6 +222,8 @@ export function play(id) {
 /** 离开房间：淡出。fadeSec 不传就用 config 的 fadeOut。 */
 export function stop(fadeSec) {
   wanted = null;
+  environment(null);
+  focus = 1;
   danger = 0;   // 换场景后重新从原速开始，不把上一场的紧张度带过去
   if (!cur) return;
   retire(cur, fadeSec ?? cfg().fadeOut ?? 0.45);
@@ -244,7 +254,7 @@ function apply() {
   const p = params(cur.def);
   const tau = (cfg().danger && cfg().danger.smoothing) || 0.2;
   const rate = 1 + p.rateUp * danger;
-  const gain = cur.vol * dbGain(p.gainDb * danger);
+  const gain = cur.vol * focus * dbGain(p.gainDb * danger);
   const now = ctx.currentTime;
   if (Math.abs(rate - cur.rate) > 0.0004) { cur.src.playbackRate.setTargetAtTime(rate, now, tau); cur.rate = rate; }
   if (Math.abs(gain - cur.gain) > 0.002) { cur.tone.gain.setTargetAtTime(gain, now, tau); cur.gain = gain; }
@@ -284,7 +294,7 @@ export function state() {
   }
   return {
     track: cur ? cur.id : null,
-    wanted,
+    wanted, ambience: ambience?.id ?? null, focus,
     danger: +danger.toFixed(4),
     rate: cur ? +cur.rate.toFixed(4) : 0,
     gain: cur ? +cur.gain.toFixed(4) : 0,
@@ -304,4 +314,4 @@ export function loopBuffer(id) {
 /** 直接设危险度（跳过敌人判定，测试动态效果用） */
 export function setDanger(v) { danger = clamp01(v); apply(); return danger; }
 
-export const music = { preload, play, stop, tick, installMusic, state, loopBuffer, setDanger };
+export const music = { preload, play, stop, tick, environment, setFocus, installMusic, state, loopBuffer, setDanger };

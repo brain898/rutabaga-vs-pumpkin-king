@@ -234,7 +234,7 @@ export function buildRoom(scene, info) {
     : info.type === 'secret' ? setupArmory(scene, ctx, bounds) : null;
 
   // ---------- 教学提示（每局第一间） ----------
-  if (info.layout === 'tutorial' && info.level === 1) floorHints(scene);
+  const hint = info.layout === 'tutorial' && info.level === 1 && !run.clockVisible ? floorHints(scene) : null;
 
   const entryPos = R.entries[entry] || R.entries.bottom;
 
@@ -292,6 +292,7 @@ export function buildRoom(scene, info) {
     },
 
     update(dt) {
+      hint?.(dt);
       pickups.update(dt);
       fx.update(dt);
       special?.update(dt);
@@ -565,16 +566,41 @@ function setupArmory(scene, ctx, bounds) {
   };
 }
 
-/** 第一间房地上的操作提示 */
+/** 第一间房围栏上的操作提示 */
 function floorHints(scene) {
-  const mk = (x, y, str, size, color) => scene.add.text(x, y, str, {
-    fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color,
-    stroke: '#1a1020', strokeThickness: 4, resolution: RENDER_SCALE, align: 'center',
-  }).setOrigin(0.5).setDepth(DEPTH.ground + 3).setAlpha(0.8);
-  mk(GAME_W / 2, cells(5.75), 'Smack a pumpkin bomb when monsters are near it', 13, '#ff9a2e');
-  mk(GAME_W / 2, cells(6.5), touchMode.enabled ? 'Left stick: move   ·   Right stick: aim / attack   ·   Tap Roll to dodge' : 'WASD move   ·   Click attack (hold for combo)   ·   SPACE roll', 15, '#f3e9dc');
-  mk(GAME_W / 2, cells(7.1), touchMode.enabled ? 'Skill: weapon special   ·   Lantern: light burst when full   ·   Roll through attacks for PERFECT'
-    : 'Right click: weapon special   ·   Q: lantern burst when full   ·   Roll through an attack: PERFECT   ·   Tab: map', 13, '#bfae98');
+  // One contextual strip on the top fence. Keep the arena and telegraphs clear.
+  const groups = touchMode.enabled
+    ? [['Left stick', 'Right stick', 'Roll'], ['Roll on gold', 'Skill', 'Lantern']]
+    : [['WASD move', 'Hold LMB', 'Space roll'], ['Roll on gold', 'RMB skill', 'Q lantern']];
+  groups.push(['Perfect ×2', 'Skill ready'], ['Chain ×3', 'Extra fuel']);
+  const labels = groups.map((row, i) => {
+    const items = row.map(str => scene.add.text(0, 0, str, {
+      fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '15px', fontStyle: 'bold',
+      color: i >= 2 ? '#ffd36b' : '#fff1d6', resolution: RENDER_SCALE,
+    }).setOrigin(0, 0.5));
+    const width = items.reduce((n, label) => n + label.width + 26, 0);
+    const bg = scene.add.graphics();
+    bg.fillStyle(0x1b1018, 0.91).fillRoundedRect(-width / 2, -16, width, 32, 12);
+    let left = -width / 2 + 13;
+    items.forEach((label, j) => {
+      label.x = left;
+      if (j) bg.fillStyle(0xe9ad6a, 0.85).fillCircle(left - 13, 0, 2);
+      left += label.width + 26;
+    });
+    return scene.add.container(480, 31, [bg, ...items]).setDepth(DEPTH.hud - 4).setAlpha(0);
+  });
+  let elapsed = 0, stage = 0;
+  return dt => {
+    if (!scene.started) return;
+    elapsed += dt;
+    const p = scene.ctx.player;
+    if (stage < 2 && p.perfectChain) { stage = 2; elapsed = 0; }
+    if (stage === 2 && p.perfectChain >= 2) { stage = 3; elapsed = 0; }
+    const duration = stage === 0 ? 4 : 3.5;
+    labels.forEach((item, i) => item.setAlpha(!scene.cleared && i === stage
+      ? Math.max(0, Math.min(1, elapsed * 6, (duration - elapsed) * 4)) : 0));
+    if (elapsed >= duration && stage < 3) { stage++; elapsed = 0; }
+  };
 }
 
 export { softGlow };

@@ -4,13 +4,16 @@ import { setupCamera } from '../core/screen.js';
 import { settings, setPlayerVolume } from '../core/settings.js';
 import { sfx, toggleMute, audioState } from '../core/sfx.js';
 import { text, button, COLORS } from '../ui/style.js';
+import { panel, slotBar, knobTexture, kitImage } from '../ui/kit.js';
 import { touchMode, touchHitArea } from '../ui/touch.js';
+import { lang, setLang } from '../core/i18n.js';
 
 export class PauseScene extends Phaser.Scene {
   constructor() { super('Pause'); }
 
   create({ room, held }) {
     setupCamera(this);
+    this.initData = { room, held };
     this.room = room;
     this.resuming = false;
     this.selected = 0;
@@ -31,12 +34,16 @@ export class PauseScene extends Phaser.Scene {
 
     this.input.setGlobalTopOnly(true);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x120d0a, 0.74).setInteractive();
-    this.add.rectangle(480, 320, 520, 400, COLORS.panel).setStrokeStyle(4, 0x6b3f22);
-    text(this, 480, 170, 'PAUSED', 42, COLORS.gold);
-    this.muteLabel = text(this, 480, 218, '', 16, COLORS.dim);
-    this.sliders = ['music', 'sfx'].map((name, i) => this.makeSlider(name, i, 292 + i * 88));
-    button(this, 480, 452, 'Resume', () => this.resumeRoom());
-    text(this, 480, 493, touchMode.enabled ? 'Tap Resume · Drag sliders to adjust' : 'ESC / P resume · Up / Down select · Left / Right adjust', 13, COLORS.dim);
+    panel(this, 480, 320, 540, 470);
+    text(this, 480, 130, 'PAUSED', 42, COLORS.gold);
+    this.muteLabel = text(this, 480, 174, '', 16, COLORS.dim);
+    this.sliders = ['music', 'sfx'].map((name, i) => this.makeSlider(name, i, 244 + i * 80));
+    this.makeLangRow(390);
+    button(this, 365, 450, 'Resume', () => this.resumeRoom(), 200);
+    // 回标题：进这间房时已经存过档，标题画面会出现「继续」，回来从这间房门口重打
+    button(this, 595, 450, 'Quit to Title', () => this.quitToTitle(), 200);
+    text(this, 480, 497, touchMode.enabled ? 'Tap Resume · Drag sliders to adjust' : 'ESC / P resume · Up / Down select · Left / Right adjust', 13, COLORS.dim);
+    text(this, 480, 522, 'Progress saves each time you enter a room', 12, COLORS.dim, { bold: false });
     this.refresh();
     const keydown = (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -60,9 +67,8 @@ export class PauseScene extends Phaser.Scene {
   makeSlider(name, index, y) {
     text(this, 286, y - 26, name === 'music' ? 'Music' : 'SFX', 22, COLORS.text, { ox: 0 });
     const value = text(this, 675, y - 26, '', 20, COLORS.gold, { ox: 1 });
-    const track = this.add.rectangle(480, y + 5, 380, 12, 0x6b3f22).setStrokeStyle(2, 0x1a1020);
-    const fill = this.add.rectangle(290, y + 5, 380, 8, 0xff9a2e).setOrigin(0, 0.5);
-    const knob = this.add.rectangle(480, y + 5, 16, 26, 0xffd36b).setStrokeStyle(3, 0x1a1020);
+    const bar = slotBar(this, 290, y + 5, 380, 12);
+    const knob = kitImage(this, 480, y + 5, knobTexture(this, 24));
     const hit = this.add.zone(480, y + 5, 406, 42).setInteractive({ useHandCursor: true });
     touchHitArea(hit);
     const adjust = (p) => {
@@ -81,7 +87,31 @@ export class PauseScene extends Phaser.Scene {
       this.input.off('pointerup', release);
       this.input.off('gameout', release);
     });
-    return { name, value, track, fill, knob };
+    return { name, value, bar, knob };
+  }
+
+  /** 语言：当前的亮，点另一个就切换并重开暂停界面（房间里已经显示的字等下一间房才换） */
+  makeLangRow(y) {
+    text(this, 286, y, 'Language', 22, COLORS.text, { ox: 0 });
+    let x = 675;
+    for (const [id, name] of [['zh', '中文'], ['en', 'English']]) {
+      const on = lang === id;
+      const l = text(this, x, y, name, 20, on ? COLORS.gold : COLORS.dim, { ox: 1 });
+      x -= l.width + 22;
+      if (on) continue;
+      l.setInteractive({ useHandCursor: true });
+      touchHitArea(l);
+      l.on('pointerover', () => l.setColor(COLORS.text));
+      l.on('pointerout', () => l.setColor(COLORS.dim));
+      l.on('pointerdown', () => { setLang(id); this.scene.restart({ ...this.initData, held: [...this.held] }); });
+    }
+  }
+
+  quitToTitle() {
+    if (this.resuming) return;
+    this.resuming = true;
+    this.scene.stop('Room');
+    this.scene.start('Title');
   }
 
   change(name, v) {
@@ -97,9 +127,8 @@ export class PauseScene extends Phaser.Scene {
     this.muteLabel.setText(audioState.muted ? 'Sound muted · Adjust a slider to unmute' : 'Audio settings');
     this.sliders.forEach((s, i) => {
       s.value.setText(`${Math.round(settings[s.name] * 100)}%`);
-      s.fill.width = 380 * settings[s.name];
+      s.bar.draw(settings[s.name], i === this.selected);
       s.knob.x = 290 + 380 * settings[s.name];
-      s.track.setStrokeStyle(2, i === this.selected ? 0xffd36b : 0x1a1020);
     });
   }
 

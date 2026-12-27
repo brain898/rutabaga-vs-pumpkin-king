@@ -4,6 +4,7 @@ import { CONFIG } from '../config/index.js';
 import { tex, imageInfo } from '../core/assets.js';
 import { text, COLORS } from './style.js';
 import { touchHitArea } from './touch.js';
+import { t } from '../core/i18n.js';
 
 const TYPE_CPS = 55;
 
@@ -32,7 +33,7 @@ export function buildDialogue(scene, { lines, onDone }) {
     if (i >= lines.length) { finish(); return; }
     const [who, line] = lines[i];
     const cast = who ? C[who] : null;
-    full = line;
+    full = t(line); // 打字机逐字显示半截句子，要先整句翻译
     shown = 0;
     body.setText('');
     if (cast) {

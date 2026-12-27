@@ -137,6 +137,17 @@ export class Enemy {
   /** 每帧由 RoomScene 调用 */
   update(dt) {
     if (!this.alive && !this.body.active) return;
+    // Keep a surrounded hero visible. Only fade actors drawn in front, leaving
+    // their warning circles, health bars and the King's own fade untouched.
+    if (this.spawnT <= 0 && this.type !== 'king') {
+      const p = this.ctx.player, size = this.view.canvasPx;
+      const ahead = this.y + this.radius * 0.9 - (p.y + p.radius);
+      const overlap = ahead > 0 && !p.dead
+        ? Math.hypot((this.x - p.x) / (size * 0.59), ahead / (size * 0.8)) : 1;
+      const alpha = 1 - 0.65 * Phaser.Math.Clamp((1 - overlap) * 2.1, 0, 1);
+      const s = this.view.sprite;
+      if (alpha !== s.alpha) s.setAlpha(Math.abs(alpha - s.alpha) < 0.01 ? alpha : Phaser.Math.Linear(s.alpha, alpha, Math.min(1, dt * 18)));
+    }
     if (this.spawnT > 0) {
       this.spawnT -= dt;
       this.view.setAlpha(1 - (Math.max(0, this.spawnT) / SPAWN_TIME) * 0.7);
@@ -150,6 +161,7 @@ export class Enemy {
       if (this.slowT > 0 && this.slowF <= 0) { this.stop(); this.view.update(this.x, this.y + this.radius * 0.9, dt, { moving: false, faceX: this.faceX }); this.updateHpBar(dt); return; }
       this.think(dt);
     }
+    if (!this.body.active) return; // think() 里可能已经死了（被反伤、撞上炸药南瓜等），物理体没了
     this.tickPose(dt);
     const v = this.body.body.velocity, spd = Math.hypot(v.x, v.y), moving = spd > 5;
     // 方向：走动时按速度方向，站着时朝向玩家

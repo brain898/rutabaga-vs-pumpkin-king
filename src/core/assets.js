@@ -9,6 +9,8 @@ const STARTUP_KEYS = new Set(['title_bg', 'title_logo', 'intro_1', 'intro_2', 'i
 
 /** Queue only missing textures. The title and story can display while gameplay loads separately. */
 export function queueManifestAssets(scene, startupOnly = false) {
+  if (!startupOnly && !scene.textures.exists('lantern_icon')) scene.load.image('lantern_icon', 'lantern.png');
+  if (!startupOnly && !scene.textures.exists('route_night')) scene.load.image('route_night', 'route-night.webp');
   const include = (key) => !startupOnly || STARTUP_KEYS.has(key) ||
     (!manifest.images.title_bg && key === 'ground_level1');
   for (const [key, value] of Object.entries(manifest.images)) {
@@ -40,8 +42,8 @@ function walkFps(frames) {
 /** 第二步：在 Boot 场景 create 里调用，注册动画和占位图 */
 export function registerAnims(scene) {
   for (const [k, v] of Object.entries(manifest.anims)) {
-    // 招式帧由状态机直接选择，不注册成循环动画。
-    if (v.kind === 'pose') continue;
+    // 招式帧、死亡帧由状态机直接选择，不注册成循环动画。
+    if (v.kind === 'pose' || v.kind === 'death') continue;
     if (scene.anims.exists(k) || !scene.textures.exists(k)) continue;
     // 特效播一次；待机慢放循环；其余（走路）按帧数取帧率循环
     const fx = v.kind === 'fx', idle = v.kind === 'idle';
@@ -104,6 +106,9 @@ export function rollAnim(baseKey) {
   for (const k of [`${baseKey}_roll_side`, `${baseKey}_roll`]) if (manifest.anims[k]) return k;
   return null;
 }
+
+/** 角色的死亡四帧 key（受击、倒下、躺地、灯灭，倒向画面右边，朝左镜像），没有返回 null */
+export function deathAnim(baseKey) { return manifest.anims[`${baseKey}_death`] ? `${baseKey}_death` : null; }
 
 /** 攻击帧第 i 帧的手心位置（帧内 0～1 坐标）：优先 config/anim.js 的 attackHands 手填值，其次脚本从洋红标记点读出的值；都没有返回 null */
 export function attackHand(key, i) {
